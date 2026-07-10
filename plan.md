@@ -1,109 +1,134 @@
-# EgoGoal: Video-to-Policy Imitation Learning for Unitree G1 Soccer Goal Defense on AMD MI300X
+# EgoKick: SoccerKicks-to-G1 Motion Retargeting in MuJoCo on AMD MI300X
 
 **A 3-day hackathon project for AMD Developer Hackathon: ACT II (Unicorn Track)**
 
-We lift real-world penalty kick goalkeeper videos from YouTube, extract full-body motion, retarget it to a Unitree G1 humanoid, and train a lightweight imitation + policy in MuJoCo simulation — all accelerated on AMD Instinct MI300X GPUs.
+We use the SoccerKicks dataset as the human motion source, retarget a small set of dead-ball kick motions to the Unitree G1 humanoid, and replay them in MuJoCo with a stationary soccer ball. The deliverable is a clean side-by-side demo showing source kick clips, retargeted motion, and G1 execution.
 
 ---
 
 ## Project Overview
 
-**Goal**: Demonstrate a scalable pipeline from internet videos to learned robot skills for dynamic physical tasks (soccer goal defense).
+**Goal**: Demonstrate a credible video/pose-to-humanoid skill pipeline by transferring a few soccer kick motions from SoccerKicks to Unitree G1 in MuJoCo.
 
-**Core Approach**:
-- **Imitation Learning** from retargeted human motion
-- **Light Policy Fine-tuning** (behavior cloning + optional small RL) on AMD MI300X
-- Physics-based simulation in MuJoCo showing the G1 defending penalty kicks
+**What We Are Building**
+- A curated subset of `3-5` dead-ball kick clips from SoccerKicks
+- A retargeting pipeline from dataset 3D joints / pose outputs to Unitree G1 joint trajectories
+- MuJoCo playback of those kick trajectories
+- A stationary-ball kick scene for visual validation
+- Side-by-side demo videos for submission
 
-**Why Unicorn Track?**
-- High creativity (web video → embodied policy)
-- Clear product vision (scalable robot skill acquisition)
-- Strong, meaningful use of AMD MI300X for heavy compute
-- Fully functional demo in 3 days
+**What We Are Not Building**
+- No goalkeeper defense policy
+- No end-to-end RL-heavy soccer agent
+- No claim of sim-to-real deployment in this sprint
 
----
-
-## Background
-
-- **EgoInfinity** (Rice RobotΠ Lab): Web-scale 4D video lifting for robot retargeting.
-- **AMD Hackathon**: Access to MI300X GPUs via Jupyter notebooks with ROCm.
-- This project extends EgoInfinity ideas to full-body sports motion and adds learning on real AMD hardware.
+**Why This Scope**
+- SoccerKicks already provides dead-ball soccer motion data and pose outputs
+- Dead-ball kicks are much easier to retarget than goalkeeper dives
+- A few stable, honest kick demos are stronger than a half-working full policy pitch
 
 ---
 
-## 3-Day Plan (Imitation + Light Policy)
+## Dataset Decision
 
-### Day 1: Data Pipeline
-- Download 4–6 high-quality PK goalkeeper videos
-- Run pose estimation / motion extraction on MI300X (YOLO-pose or similar)
-- Retarget motion to Unitree G1
-- Save imitation dataset
+**Primary Dataset**: SoccerKicks  
+Repo: [https://github.com/nayariml/SoccerKicks](https://github.com/nayariml/SoccerKicks)
 
-**Milestone**: Pose sequences + retargeted trajectories
+**Why SoccerKicks**
+- Purpose-built for soccer kick motion rather than generic sports analytics
+- Includes `penalty` and `freekick` clips
+- Includes rendered pose outputs and 3D reconstruction artifacts
+- Publicly accessible and usable in a public hackathon repo
 
-### Day 2: MuJoCo Environment + Imitation Training
-- Set up soccer scene (goal, ball physics)
-- Implement behavior cloning (supervised learning on joint trajectories)
-- Train initial imitation policy on MI300X
-
-**Milestone**: G1 can replay retargeted dives in simulation
-
-### Day 3: Light Policy + Polish + Submission
-- Add small RL fine-tuning or heuristic improvements (optional but recommended)
-- Generate demo videos (side-by-side original vs learned G1)
-- Containerize project + create submission materials
-
-**Milestone**: Working demo + full GitHub repo
+**Task Selection**
+- Retarget a few `dead-ball kicks`
+- Start with one stationary-ball penalty kick
+- Expand to `3-5` clips only after the first one replays cleanly
 
 ---
 
 ## Technical Pipeline
-YouTube PK Videos 
-→ MI300X-accelerated Pose Estimation 
-→ Motion Retargeting to G1 
-→ Imitation Dataset 
-→ Behavior Cloning + Light Policy Training (on MI300X) 
-→ MuJoCo Simulation with Ball Physics 
-→ Demo Videos
 
+SoccerKicks clips + 3D pose outputs  
+-> clip selection and cleanup  
+-> human-to-G1 joint mapping  
+-> retargeted G1 trajectory  
+-> MuJoCo motion playback  
+-> stationary-ball contact validation  
+-> side-by-side demo video
 
-**Key Technologies**:
-- Pose extraction: Ultralytics YOLO-pose (accelerated on MI300X)
-- Retargeting: Kinematic mapping + root frame estimation
-- Learning: Behavior cloning + optional lightweight PPO / fine-tuning
+**Key Technologies**
+- Dataset: SoccerKicks
+- Retargeting: joint mapping + kinematic cleanup + timing scaling
 - Simulation: MuJoCo + Unitree G1 model
-- Hardware: AMD Instinct MI300X via hackathon Jupyter notebooks
+- Compute: AMD MI300X notebooks for any heavy preprocessing or batch optimization
+- Output: MP4/GIF comparison demos
 
 ---
 
-## Setup Instructions (AMD Hackathon Environment)
+## 3-Day Plan
 
-1. Log into the provided Jupyter Notebook: [notebooks.amd.com/hackathon](https://notebooks.amd.com/hackathon)
-2. Use the built-in Terminal for installation and training
-3. Install core packages:
-   ```bash
-   pip install ultralytics mujoco numpy torch torchvision torchaudio
+### Day 1: Dataset Selection + First Retarget
+- Download and inspect SoccerKicks clips and metadata
+- Select `1` easiest penalty kick and `2-4` backup clips
+- Parse provided pose / 3D outputs
+- Define G1 joint mapping and first-pass retargeting
 
-How This Project Maps to Unicorn Track CriteriaCreativity & Originality: Novel extension of video lifting to full-body sports skills + learned policy
-Product/Market Potential: Scalable foundation for video-to-robot skill learning in sports, training simulators, and embodied AI
-Completeness: End-to-end working pipeline with visual demos
-Use of AMD Platforms: Heavy workloads (pose estimation + policy training) accelerated on MI300X with ROCm
+**Milestone**: One kick clip converted into a rough G1 trajectory
 
-Submission Requirements (Important!)Containerized (include a Dockerfile)
-Public GitHub repo with clear README
-Demo video / GIFs
-Application URL (if hosted) or clear run instructions
-Cover image + presentation (video or slides)
+### Day 2: MuJoCo Playback + Cleanup
+- Replay the first retargeted kick on G1 without ball contact
+- Fix root motion, support foot behavior, timing, and obvious self-collisions
+- Add stationary ball and tune contact timing
+- Retarget `2-4` more kicks using the same pipeline
 
-Future ExtensionsFull RL with better reward shaping
-Sim-to-real transfer on physical Unitree G1
-Agentic routing between models for different stages
-Multi-skill library from web videos
+**Milestone**: G1 can replay multiple kick motions in MuJoCo, with at least one visible ball strike
 
-ResourcesEgoInfinity Paper & Repo
-MuJoCo + Unitree G1 models
-AMD MI300X + ROCm in hackathon notebooks
-Ultralytics YOLO-pose
+### Day 3: Demo + Packaging
+- Render side-by-side source / retargeted / MuJoCo comparison videos
+- Clean repo structure and write run instructions
+- Add Dockerfile / setup script if needed
+- Prepare hackathon submission assets
 
-Built in 3 days using AMD MI300X during the AMD Developer Hackathon: ACT II
+**Milestone**: Working public repo with a small set of kick demos
 
+---
+
+## Execution Rules
+
+- Validate one kick completely before scaling to several clips
+- Test retargeted motion without the ball before touching contact dynamics
+- Prefer stable penalties over flashy long-run-up free kicks
+- Keep arm motion simple if it helps balance and playback stability
+- Be explicit that this sprint proves retargeting and simulation playback, not full robot deployment
+
+---
+
+## Success Criteria
+
+The project is successful if we can show:
+- `3-5` SoccerKicks source clips selected and documented
+- Retargeted G1 trajectories generated for those clips
+- At least `1` kick that visibly contacts the ball in MuJoCo
+- A polished comparison demo suitable for submission
+
+Stretch goals:
+- Cleaner contact timing across several clips
+- Lightweight tracking optimization on MI300X
+- Automatic batch retargeting for additional kicks
+
+---
+
+## Submission Assets
+
+- Public GitHub repo
+- Clear README and run instructions
+- Demo video or GIFs
+- Cover image
+- Short explanation of dataset, retargeting, and MuJoCo execution
+
+---
+
+## Positioning
+
+This project does not try to solve full humanoid soccer. It contributes the missing bridge from an open soccer motion dataset to a Unitree G1 execution demo in MuJoCo. That is a narrower claim, but it is also the version most likely to work in a hackathon window.
