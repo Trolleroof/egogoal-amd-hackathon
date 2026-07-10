@@ -12,7 +12,7 @@ OUTPUT_DIR = ROOT / "outputs"
 
 def setup_g1(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     mujoco.mj_resetDataKeyframe(model, data, 0)
-    data.qpos[:3] = np.array([0.0, 3.25, 0.79])
+    data.qpos[:3] = np.array([0.0, 9.75, 0.79])
     data.qpos[3:7] = np.array([0.70710678, 0.0, 0.0, -0.70710678])
     data.ctrl[:] = model.key_ctrl[0]
 
@@ -30,7 +30,7 @@ def main() -> None:
     ball_qpos = model.jnt_qposadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "ball_free")]
     ball_qvel = model.jnt_dofadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "ball_free")]
 
-    data.qpos[ball_qpos:ball_qpos + 3] = np.array([0.65, -4.0, 0.35])
+    data.qpos[ball_qpos:ball_qpos + 3] = np.array([0.65, 2.0, 0.117])
     data.qpos[ball_qpos + 3:ball_qpos + 7] = np.array([1.0, 0.0, 0.0, 0.0])
     data.qvel[ball_qvel:ball_qvel + 6] = np.array([-0.45, 5.9, 1.35, 0.0, 0.0, 0.0])
 
