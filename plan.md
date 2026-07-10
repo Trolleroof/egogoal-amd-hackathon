@@ -1,4 +1,4 @@
-# EgoKick: SoccerKicks-to-G1 Motion Retargeting in MuJoCo on AMD MI300X
+# MESSI: Motion Estimation for Soccer Skill Imitation (SoccerKicks-to-G1 Retargeting in MuJoCo on AMD MI300X)
 
 **A 3-day hackathon project for AMD Developer Hackathon: ACT II (Unicorn Track)**
 
