@@ -1,0 +1,11 @@
+# Penalty-kick goalkeeper videos for the EgoGoal imitation dataset.
+# One YouTube URL per line. Lines starting with '#' are ignored.
+#
+# Pick 4-6 clips that show a CLEAR, side-on view of the goalkeeper's full
+# body during the dive (single keeper, minimal camera cuts, slow-mo is ideal).
+# Then run:  python src/download_videos.py
+#
+# Add your chosen URLs below:
+
+# https://www.youtube.com/watch?v=EXAMPLE1
+# https://www.youtube.com/watch?v=EXAMPLE2
