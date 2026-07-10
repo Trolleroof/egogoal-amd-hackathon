@@ -1,0 +1,5 @@
+# EgoGoal core dependencies
+mujoco
+numpy
+Pillow
+yt-dlp

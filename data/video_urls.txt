@@ -1,0 +1,27 @@
+# Penalty-kick / diving goalkeeper videos for the EgoGoal imitation dataset.
+# One YouTube URL per line. Lines starting with '#' are ignored.
+#
+# Selection rationale: TRAINING / DRILL footage is preferred over match
+# compilations. Drills give a single keeper, a steady side-on camera, and
+# repeated clean full-body dives -- ideal for pose estimation + retargeting.
+# Match compilations have many cuts, crowds, and varied angles that hurt
+# tracking. Eyeball each clip and delete any that are talking-head heavy or
+# heavily cut before running pose extraction.
+#
+# Run:  python src/download_videos.py
+
+# --- Training / drill footage (best for the pipeline) ---
+# Incredible Diving Saves & Double Shot Blocks | Best of GK Training 2018 (England)
+https://www.youtube.com/watch?v=zy83M97XuTM
+# 4 Essential Diving Techniques for Goalkeepers
+https://www.youtube.com/watch?v=8JcN2PXnDqM
+# Goalkeeper Training: How To Make High Diving Saves
+https://www.youtube.com/watch?v=qM11UbeUr_M
+# How to Dive - The Goalkeeper Drills YOU Need to Dive Like a Pro
+https://www.youtube.com/watch?v=yfvj7E14lAM
+# 4 essential DIVING techniques that will make you save like the pros
+https://www.youtube.com/watch?v=MRKgjlRiLok
+
+# --- Match penalty saves (backup; more cuts, use if you want variety) ---
+# BEST GOALKEEPER SAVES (De Gea, Neuer, Oblak, Courtois, ...)
+# https://www.youtube.com/watch?v=yxvaURdWJS8
