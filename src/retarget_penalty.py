@@ -13,13 +13,24 @@ Retargeting approach (rough, Day-1-milestone quality per plan.md):
     line and the neck->hip vector, so joint angles are computed relative to
     the person's own orientation rather than a fixed camera axis.
   - Hip pitch/roll: signed angle of the thigh vector (hip->knee) against the
-    pelvis frame, expressed as a *delta* from frame 0 (assumed near-neutral
-    standing) since the dataset's and G1's zero-pose conventions don't
-    otherwise line up.
+    pelvis frame (pitch in the sagittal plane, roll in the frontal plane),
+    expressed as a *delta* from frame 0 (assumed near-neutral standing)
+    since the dataset's and G1's zero-pose conventions don't otherwise line
+    up.
   - Knee flexion: unsigned angle between thigh (hip->knee) and shank
     (knee->ankle) vectors, used directly since 0 = straight leg on G1 too.
-  - Shoulder pitch: same delta-from-frame-0 approach as hip pitch. Elbow
-    flexion: same unsigned-angle approach as the knee.
+  - Shoulder pitch/roll: same delta-from-frame-0 approach as hip pitch/roll.
+    Elbow flexion: same unsigned-angle approach as the knee.
+  - Waist yaw (trunk twist): shoulder-line-vs-hip-line azimuth difference
+    around the pelvis "down" axis, delta from frame 0. This is what makes
+    the torso visibly counter-rotate during the swing instead of staying
+    rigid -- previously *every* waist/torso joint was left frozen, which is
+    why the motion looked like only the hips-and-below were animated.
+  - Waist pitch/roll (forward/lateral torso lean), hip yaw, shoulder yaw,
+    and all wrist joints are still NOT retargeted -- SoccerKicks' keypoints
+    don't include a chest/pelvis marker independent of the hip->neck vector
+    already used to build the pelvis frame, so there's no honest way to
+    measure torso lean from this keypoint set without being circular.
   - Root translation and ankle/foot orientation are NOT retargeted here
     (pelvis stays kinematically pinned like the scripted shim, ankle_pitch
     stays at the stand value) -- that cleanup is explicit Day-2 scope in
@@ -76,7 +87,9 @@ CLAMP = {
     "left_hip_roll": (-0.3, 0.3), "right_hip_roll": (-0.3, 0.3),
     "left_knee": (0.0, 2.2), "right_knee": (0.0, 2.2),
     "left_shoulder_pitch": (-1.2, 1.2), "right_shoulder_pitch": (-1.2, 1.2),
+    "left_shoulder_roll": (-0.3, 0.9), "right_shoulder_roll": (-0.9, 0.3),
     "left_elbow": (0.2, 2.2), "right_elbow": (0.2, 2.2),
+    "waist_yaw": (-0.5, 0.5),
 }
 
 
@@ -118,6 +131,29 @@ def signed_pitch(v: np.ndarray, down: np.ndarray, forward: np.ndarray) -> float:
     return float(np.arctan2(v_fwd, v_down))
 
 
+def signed_roll(v: np.ndarray, down: np.ndarray, left: np.ndarray) -> float:
+    """Angle of v away from 'down', measured toward 'left' (radians) --
+    same idea as signed_pitch but in the frontal (ab/adduction) plane."""
+    v_down = np.dot(v, down)
+    v_left = np.dot(v, left)
+    return float(np.arctan2(v_left, v_down))
+
+
+def trunk_yaw(j: dict[str, np.ndarray], down: np.ndarray) -> float:
+    """Axial twist of the shoulder line relative to the hip line, projected
+    onto the plane perpendicular to 'down'. This is the standard proxy for
+    trunk/waist rotation used when there's no marker independent of the hip
+    and shoulder lines themselves (we don't have a separate chest/pelvis
+    marker in the SoccerKicks keypoint set)."""
+    hip_axis = j["Left_hip"] - j["Right_hip"]
+    hip_axis = normalize(hip_axis - np.dot(hip_axis, down) * down)
+    shoulder_axis = j["Left_shoulder"] - j["Right_shoulder"]
+    shoulder_axis = normalize(shoulder_axis - np.dot(shoulder_axis, down) * down)
+    cos_a = np.clip(np.dot(hip_axis, shoulder_axis), -1.0, 1.0)
+    sin_a = np.dot(np.cross(hip_axis, shoulder_axis), down)
+    return float(np.arctan2(sin_a, cos_a))
+
+
 def hinge_angle(v1: np.ndarray, v2: np.ndarray) -> float:
     """Unsigned angle between two segment vectors; 0 when collinear (straight)."""
     cos_a = np.clip(np.dot(normalize(v1), normalize(v2)), -1.0, 1.0)
@@ -145,43 +181,66 @@ def retarget_frame(j: dict[str, np.ndarray], j0: dict[str, np.ndarray]) -> np.nd
         pitch_delta = signed_pitch(thigh, down, forward) - signed_pitch(thigh0, down0, forward0)
         hip_pitch = -pitch_delta
 
+        # Hip roll (ab/adduction): same delta-from-frame-0 idea, in the
+        # frontal plane instead of the sagittal one. `sign` mirrors the
+        # convention between legs the same way it would for pitch.
+        roll_delta = signed_roll(thigh, down, left) - signed_roll(thigh0, down0, left0)
+        hip_roll = sign * roll_delta
+
         shank = j[f"{side}_ankle"] - j[f"{side}_knee"]
         knee_flex = hinge_angle(thigh, shank)
 
         key = f"{side.lower()}_hip_pitch"
         ctrl[ACT[key]] = clamp(key, hip_pitch)
+        ctrl[ACT[f"{side.lower()}_hip_roll"]] = clamp(f"{side.lower()}_hip_roll", hip_roll)
         ctrl[ACT[f"{side.lower()}_knee"]] = clamp(f"{side.lower()}_knee", knee_flex)
 
-    for side in ("Right", "Left"):
+    for side, sign in (("Right", -1.0), ("Left", 1.0)):
         upper_arm = j[f"{side}_elbow"] - j[f"{side}_shoulder"]
         upper_arm0 = j0[f"{side}_elbow"] - j0[f"{side}_shoulder"]
         pitch_delta = signed_pitch(upper_arm, down, forward) - signed_pitch(upper_arm0, down0, forward0)
-        base = STAND[ACT[f"{side.lower()}_shoulder_pitch"]]
-        shoulder_pitch = base - pitch_delta
+        base_pitch = STAND[ACT[f"{side.lower()}_shoulder_pitch"]]
+        shoulder_pitch = base_pitch - pitch_delta
+
+        roll_delta = signed_roll(upper_arm, down, left) - signed_roll(upper_arm0, down0, left0)
+        base_roll = STAND[ACT[f"{side.lower()}_shoulder_roll"]]
+        shoulder_roll = base_roll + sign * roll_delta
 
         forearm = j[f"{side}_wrist"] - j[f"{side}_elbow"]
         elbow_flex = hinge_angle(upper_arm, forearm)
 
         key = f"{side.lower()}_shoulder_pitch"
         ctrl[ACT[key]] = clamp(key, shoulder_pitch)
+        ctrl[ACT[f"{side.lower()}_shoulder_roll"]] = clamp(f"{side.lower()}_shoulder_roll", shoulder_roll)
         ctrl[ACT[f"{side.lower()}_elbow"]] = clamp(f"{side.lower()}_elbow", elbow_flex)
+
+    # Trunk twist (waist_yaw): the shoulder line rotating relative to the hip
+    # line during the swing, which is what makes a kick look like a whole-body
+    # motion instead of an isolated leg swing. waist_pitch/roll (forward and
+    # lateral torso lean) stay pinned at 0 -- SoccerKicks' keypoints don't
+    # include a chest/pelvis marker independent of the hip->neck vector we
+    # already use to build the pelvis frame, so measuring lean from it would
+    # be circular rather than a real measurement.
+    yaw_delta = trunk_yaw(j, down) - trunk_yaw(j0, down0)
+    ctrl[ACT["waist_yaw"]] = clamp("waist_yaw", yaw_delta)
 
     return ctrl
 
 
-def build_ctrl_schedule(dt: float) -> list[np.ndarray]:
+REFINED_TRAJ_PATH = OUTPUT_DIR / "refined_penalty_ctrl.npy"
+REFINED_TIMES_PATH = OUTPUT_DIR / "refined_penalty_times.npy"
+SCORING_TRAJ_PATH = OUTPUT_DIR / "scoring_penalty_ctrl.npy"
+SCORING_TIMES_PATH = OUTPUT_DIR / "scoring_penalty_times.npy"
+
+
+def compute_keyframes() -> tuple[np.ndarray, np.ndarray]:
+    """Raw per-frame retargeted G1 ctrl vectors, straight from the dataset
+    joints (no smoothing/refinement). Shape: times (T,), ctrl (T, 29)."""
     frames = load_clip()
     j0 = frames[0]
-    keyframe_ctrl = [retarget_frame(j, j0) for j in frames]
-    keyframe_times = [i / CLIP_FPS for i in range(len(frames))]
-
-    duration = keyframe_times[-1]
-    n_steps = max(1, int(duration / dt))
-    schedule = []
-    for step in range(n_steps + 1):
-        t = min(step * dt, duration)
-        schedule.append(_interp(keyframe_times, keyframe_ctrl, t))
-    return schedule
+    keyframe_ctrl = np.stack([retarget_frame(j, j0) for j in frames])
+    keyframe_times = np.array([i / CLIP_FPS for i in range(len(frames))])
+    return keyframe_times, keyframe_ctrl
 
 
 def _interp(times: list[float], ctrls: list[np.ndarray], t: float) -> np.ndarray:
@@ -202,22 +261,45 @@ PELVIS_POS = np.array([0.0, -3.0, 0.79])
 PELVIS_QUAT = np.array([0.70710678, 0.0, 0.0, 0.70710678])
 BALL_POS = np.array([0.12, -2.60, 0.117])
 
+# Goal geometry, from scenes/soccer_goal.xml: body "goal" at world (0, 10.5, 0),
+# posts at local x=+-1.83, crossbar at local z=1.22.
+GOAL_Y = 10.5
+GOAL_X_HALF_WIDTH = 1.83
+GOAL_HEIGHT = 1.22
+BALL_RADIUS = 0.117
 
-def main() -> None:
-    want_video = "--video" in sys.argv
 
+def simulate(
+    keyframe_times: np.ndarray,
+    keyframe_ctrl: np.ndarray,
+    pelvis_pos: np.ndarray = PELVIS_POS,
+    pelvis_quat: np.ndarray = PELVIS_QUAT,
+    ball_pos: np.ndarray = BALL_POS,
+    roll_time: float = 6.0,
+    want_video: bool = False,
+    camera: str = "kick_cam",
+) -> dict:
+    """Replay a keyframe ctrl trajectory in the real MuJoCo scene and report
+    what actually happened to the ball -- this is the single source of truth
+    used both for final verification and, indirectly (via one calibration
+    call), for the GPU scoring-tune proxy in gpu_score_tune.py.
+
+    `roll_time` needs to be generous: the ball starts ~13m from the goal
+    line, so a soft kick needs several seconds of simulated flight/roll to
+    either reach the goal or clearly fall short.
+    """
     model = mujoco.MjModel.from_xml_path(str(SCENE_PATH))
     data = mujoco.MjData(model)
 
     mujoco.mj_resetDataKeyframe(model, data, 0)
-    data.qpos[:3] = PELVIS_POS
-    data.qpos[3:7] = PELVIS_QUAT
+    data.qpos[:3] = pelvis_pos
+    data.qpos[3:7] = pelvis_quat
     data.ctrl[:] = STAND
 
     ball_joint = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "ball_free")
     ball_qpos = model.jnt_qposadr[ball_joint]
     ball_qvel = model.jnt_dofadr[ball_joint]
-    data.qpos[ball_qpos:ball_qpos + 3] = BALL_POS
+    data.qpos[ball_qpos:ball_qpos + 3] = ball_pos
     data.qpos[ball_qpos + 3:ball_qpos + 7] = np.array([1.0, 0.0, 0.0, 0.0])
     data.qvel[ball_qvel:ball_qvel + 6] = 0.0
 
@@ -227,9 +309,8 @@ def main() -> None:
     mujoco.mj_forward(model, data)
 
     dt = model.opt.timestep
-    schedule = build_ctrl_schedule(dt)
-    print(f"retargeted {len(schedule)} sim steps from {CLIP_NAME} "
-          f"({len(list(ANNOTATIONS_DIR.glob('frame_*_joints.json')))} source frames)")
+    duration = float(keyframe_times[-1])
+    n_steps = max(1, int(duration / dt))
 
     renderer = None
     frames_out = []
@@ -239,12 +320,19 @@ def main() -> None:
 
     max_ball_speed = 0.0
     min_foot_ball_dist = float("inf")
-    ball_start_xy = data.xpos[ball_body][:2].copy()
+    ball_start_xyz = data.xpos[ball_body].copy()
+    prev_ball_y = ball_start_xyz[1]
+    crossed_goal_line = False
+    crossing_point = None
+    max_ball_y = ball_start_xyz[1]
 
-    for step, ctrl in enumerate(schedule):
+    total_steps = n_steps + 1 + int(roll_time / dt)
+    for step in range(total_steps):
+        t = min(step * dt, duration)
+        ctrl = _interp(list(keyframe_times), list(keyframe_ctrl), t)
         data.ctrl[:] = ctrl
-        data.qpos[:3] = PELVIS_POS
-        data.qpos[3:7] = PELVIS_QUAT
+        data.qpos[:3] = pelvis_pos
+        data.qpos[3:7] = pelvis_quat
         data.qvel[:6] = 0.0
         mujoco.mj_step(model, data)
 
@@ -252,39 +340,86 @@ def main() -> None:
         min_foot_ball_dist = min(min_foot_ball_dist, foot_ball_dist)
         max_ball_speed = max(max_ball_speed, float(np.linalg.norm(data.qvel[ball_qvel:ball_qvel + 3])))
 
+        ball_xyz = data.xpos[ball_body]
+        max_ball_y = max(max_ball_y, float(ball_xyz[1]))
+        if not crossed_goal_line and prev_ball_y < GOAL_Y <= ball_xyz[1]:
+            frac = (GOAL_Y - prev_ball_y) / max(ball_xyz[1] - prev_ball_y, 1e-9)
+            crossing_x = prev_ball_xyz[0] + frac * (ball_xyz[0] - prev_ball_xyz[0]) if step > 0 else ball_xyz[0]
+            crossing_z = prev_ball_xyz[2] + frac * (ball_xyz[2] - prev_ball_xyz[2]) if step > 0 else ball_xyz[2]
+            crossing_point = (float(crossing_x), float(crossing_z))
+            in_width = abs(crossing_x) <= GOAL_X_HALF_WIDTH - BALL_RADIUS
+            in_height = 0.0 <= crossing_z <= GOAL_HEIGHT + BALL_RADIUS
+            crossed_goal_line = bool(in_width and in_height)
+        prev_ball_y = float(ball_xyz[1])
+        prev_ball_xyz = ball_xyz.copy()
+
         if renderer is not None and step % render_every == 0:
-            renderer.update_scene(data, camera="kick_cam")
+            renderer.update_scene(data, camera=camera)
             frames_out.append(renderer.render().copy())
 
-    for _ in range(int(1.0 / dt)):
-        data.qpos[:3] = PELVIS_POS
-        data.qpos[3:7] = PELVIS_QUAT
-        data.qvel[:6] = 0.0
-        mujoco.mj_step(model, data)
-        if renderer is not None and len(frames_out) and _ % render_every == 0:
-            renderer.update_scene(data, camera="kick_cam")
-            frames_out.append(renderer.render().copy())
-
-    ball_end_xy = data.xpos[ball_body][:2].copy()
-    displacement = float(np.linalg.norm(ball_end_xy - ball_start_xy))
-
-    print(f"min_foot_ball_dist={min_foot_ball_dist:.3f} m")
-    print(f"max_ball_speed={max_ball_speed:.3f} m/s")
-    print(f"ball_displacement={displacement:.3f} m  ({ball_start_xy} -> {ball_end_xy})")
+    ball_end_xyz = data.xpos[ball_body].copy()
+    displacement = float(np.linalg.norm(ball_end_xyz[:2] - ball_start_xyz[:2]))
     contacted = max_ball_speed > 0.3 and displacement > 0.15
-    print(f"CONTACT_DETECTED={contacted}")
 
-    if renderer is not None and frames_out:
-        import cv2
+    return {
+        "min_foot_ball_dist": min_foot_ball_dist,
+        "max_ball_speed": max_ball_speed,
+        "displacement": displacement,
+        "contacted": contacted,
+        "ball_start": ball_start_xyz,
+        "ball_end": ball_end_xyz,
+        "max_ball_y": max_ball_y,
+        "scored": crossed_goal_line,
+        "crossing_point": crossing_point,
+        "frames": frames_out,
+    }
 
-        OUTPUT_DIR.mkdir(exist_ok=True)
-        out_path = OUTPUT_DIR / "retargeted_penalty.mp4"
-        h, w = frames_out[0].shape[:2]
-        writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (w, h))
-        for frame in frames_out:
-            writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
-        writer.release()
-        print(f"video={out_path}")
+
+def write_video(frames_out: list[np.ndarray], out_path: Path) -> None:
+    import cv2
+
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    h, w = frames_out[0].shape[:2]
+    writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (w, h))
+    for frame in frames_out:
+        writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+    writer.release()
+    print(f"video={out_path}")
+
+
+def main() -> None:
+    want_video = "--video" in sys.argv
+    use_refined = "--refined" in sys.argv
+    use_scoring = "--scoring" in sys.argv
+    camera = "overview" if "--overview" in sys.argv else "kick_cam"
+
+    if use_scoring and SCORING_TRAJ_PATH.exists():
+        keyframe_times = np.load(SCORING_TIMES_PATH)
+        keyframe_ctrl = np.load(SCORING_TRAJ_PATH)
+        print(f"using GPU-tuned scoring trajectory: {SCORING_TRAJ_PATH}")
+    elif use_refined and REFINED_TRAJ_PATH.exists():
+        keyframe_times = np.load(REFINED_TIMES_PATH)
+        keyframe_ctrl = np.load(REFINED_TRAJ_PATH)
+        print(f"using GPU-refined trajectory: {REFINED_TRAJ_PATH}")
+    else:
+        keyframe_times, keyframe_ctrl = compute_keyframes()
+
+    print(f"retargeted {len(keyframe_times)} keyframes from {CLIP_NAME} "
+          f"({len(list(ANNOTATIONS_DIR.glob('frame_*_joints.json')))} source frames)")
+
+    result = simulate(keyframe_times, keyframe_ctrl, want_video=want_video, camera=camera)
+
+    print(f"min_foot_ball_dist={result['min_foot_ball_dist']:.3f} m")
+    print(f"max_ball_speed={result['max_ball_speed']:.3f} m/s")
+    print(f"ball_displacement={result['displacement']:.3f} m  "
+          f"({result['ball_start'][:2]} -> {result['ball_end'][:2]})")
+    print(f"max_ball_y={result['max_ball_y']:.3f} m  (goal line at y={GOAL_Y})")
+    print(f"CONTACT_DETECTED={result['contacted']}")
+    print(f"SCORED={result['scored']}  crossing_point={result['crossing_point']}")
+
+    if want_video and result["frames"]:
+        out_name = "retargeted_penalty_scoring.mp4" if use_scoring else "retargeted_penalty_refined.mp4" if use_refined else "retargeted_penalty.mp4"
+        write_video(result["frames"], OUTPUT_DIR / out_name)
 
 
 if __name__ == "__main__":

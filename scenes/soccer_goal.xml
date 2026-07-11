@@ -11,12 +11,12 @@
     <!-- Soccer ball texture: dm_control locomotion/soccer cube-map asset
          (google-deepmind/dm_control, Apache-2.0). -->
     <texture name="soccer_ball" type="cube"
-             fileup="/Users/nikhi/amd-hackathon/models/soccer_ball_assets/up.png"
-             filedown="/Users/nikhi/amd-hackathon/models/soccer_ball_assets/down.png"
-             filefront="/Users/nikhi/amd-hackathon/models/soccer_ball_assets/front.png"
-             fileback="/Users/nikhi/amd-hackathon/models/soccer_ball_assets/back.png"
-             fileleft="/Users/nikhi/amd-hackathon/models/soccer_ball_assets/left.png"
-             fileright="/Users/nikhi/amd-hackathon/models/soccer_ball_assets/right.png"/>
+             fileup="../models/soccer_ball_assets/up.png"
+             filedown="../models/soccer_ball_assets/down.png"
+             filefront="../models/soccer_ball_assets/front.png"
+             fileback="../models/soccer_ball_assets/back.png"
+             fileleft="../models/soccer_ball_assets/left.png"
+             fileright="../models/soccer_ball_assets/right.png"/>
     <material name="soccer_ball" texture="soccer_ball"/>
   </asset>
 
@@ -27,7 +27,12 @@
   </visual>
 
   <worldbody>
-    <geom name="pitch" type="plane" size="12 12 0.1" material="ground_mat"/>
+    <!-- friction="sliding torsional rolling"; the rolling term (3rd value)
+         is bumped up from MuJoCo's default (0.0001) to ~0.02 so a rolling
+         ball loses real speed to grass-like rolling resistance instead of
+         coasting almost indefinitely -- otherwise even a weak kick
+         eventually crosses the goal line given enough simulated time. -->
+    <geom name="pitch" type="plane" size="12 12 0.1" friction="1 0.05 0.02" material="ground_mat"/>
     <camera name="overview" pos="0 -20 9" xyaxes="1 0 0 0 0.45 0.9"/>
     <camera name="kick_cam" mode="targetbody" target="pelvis" pos="4 -3.2 1.3"/>
 

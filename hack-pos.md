@@ -21,61 +21,63 @@ Judges evaluate on these four pillars:
 **Our Angle**:
 - Taking an open soccer-specific motion dataset (SoccerKicks) and creating a clean bridge to humanoid execution in MuJoCo.
 - Focused on penalty kicks — a practical, under-explored application compared to generic locomotion, and the most stable dead-ball kick to retarget.
-- Combining dataset-driven imitation with simulation playback in a short sprint.
+- One narrow, concrete task: teach G1 to score, learned from one real video, tuned on AMD MI300X against a single clear objective (does the ball cross the goal line).
 
 **How to Emphasize**:
 - In README: Dedicated “What’s Novel” section
-- In demo video: Highlight the dataset → retarget → simulation flow
-- Phrase: “From open soccer motion data to executable penalty kicks on a real humanoid platform in simulation”
+- In demo video: Highlight the dataset → retarget → GPU-tune → scores flow
+- Phrase: “From one recorded penalty kick to a humanoid that reliably scores — tuned on AMD MI300X”
 
 ### 2. Product / Market Potential (High Impact)
 **Our Angle**:
 - Scalable foundation for turning sports motion data into robot skills.
 - Applications: Sports training simulators, embodied AI for robotics, video-to-skill pipelines, entertainment, research.
-- Future vision: Expandable library of soccer skills, sim-to-real transfer, agentic routing for different kick styles.
+- Future vision (explicit reach goals, not core claims): more reference clips, multi-target aiming, goalkeeper avoidance, a full learned policy, sim-to-real transfer.
 
 **How to Emphasize**:
 - Short “Product Vision” paragraph in README
 - Mention real-world value (sports tech, humanoid robotics growth)
-- Show one or two stretch goals (e.g., more skills, better contact physics)
+- List the reach goals plainly as future work — it signals ambition without overclaiming what's done
 
 ### 3. Completeness (Critical)
 **Our Angle**:
-- Narrow, achievable scope: 3–5 clean penalty kick demos instead of ambitious goalkeeper defense.
+- One tight core deliverable that's fully done end-to-end: retarget -> GPU-tune -> verify it scores in real MuJoCo physics. No half-finished features in the core scope.
 - End-to-end working pipeline with visual side-by-side comparisons.
 - Polished submission assets (Dockerfile, clear run instructions, demo videos).
 
 **How to Ensure It**:
-- Prioritize getting **one excellent penalty kick** working perfectly before scaling.
+- Prioritize getting **one excellent GPU-tuned scoring kick** working perfectly before touching any reach goal.
+- Never let reach-goal work risk breaking the core demo — reach goals are strictly additive and attempted only once the core is solid.
 - Strong visuals are more important than quantity.
 - Clean repo and reproducible setup.
 
 ### 4. Use of AMD Platforms (Very High Impact)
 **Our Angle**:
-- Heavy preprocessing, pose extraction, or batch retargeting runs on MI300X.
+- The real GPU workload is the scoring-tune optimization: PyTorch/ROCm batched optimization on MI300X that adjusts the kick's power/aim/timing until it reliably scores, verified against real MuJoCo physics.
 - ROCm usage in the hackathon Jupyter environment.
-- Clear evidence (screenshots of `rocm-smi`, timing comparisons).
+- Clear evidence (screenshots of `rocm-smi`, device name printouts, tuning wall-clock time, before/after scoring comparison).
 
 **How to Maximize**:
-- Run any compute-intensive steps on the provided MI300X pods.
-- Include GPU utilization screenshots/logs.
-- Explicitly call out AMD hardware in README and demo.
+- Run the scoring-tune optimization on the provided MI300X pod.
+- Include GPU utilization screenshots/logs and before/after timing + scoring-rate numbers.
+- Explicitly call out AMD hardware in README and demo, and be specific about *what* ran on it (do not claim pose estimation was GPU-accelerated — SoccerKicks ships pre-computed pose annotations that we only parse, we never run pose estimation ourselves).
 
 ---
 
 ## Overall Positioning & Storytelling
 
 **Core Narrative**:
-> “We built a credible bridge from open soccer motion data to humanoid robot execution in simulation using AMD MI300X — proving a practical path for video/dataset-driven skill acquisition in robotics.”
+> “We built a credible bridge from one recorded soccer motion clip to a humanoid that reliably scores a penalty kick — tuned via GPU optimization on AMD MI300X.”
 
 **Tone**:
-- Honest about scope (“3-day hackathon sprint focused on imitation + simulation playback”)
+- Honest about what's guaranteed vs. reach (“retargeting + GPU-tuned scoring kick is the complete core deliverable; goalkeeper avoidance, multi-target aiming, and a full learned policy are explicit reach goals”)
 - Confident about novelty and AMD usage
-- Forward-looking on product potential
+- Forward-looking on product potential via the reach-goals list, not baked into the core claim
 
 **Avoid**:
-- Overclaiming (no full RL policy, no sim-to-real)
-- Vague AMD mentions (“we used MI300X” instead of “MI300X accelerated pose processing”)
+- Overclaiming beyond what actually ran: only claim reach-goal features (goalkeeper avoidance, multi-target aiming, learned policy) if they're actually shipped and demoed
+- No sim-to-real claim
+- Vague or inaccurate AMD mentions — be specific about what ran on MI300X (the PyTorch/ROCm scoring-tune optimization), never claim pose estimation ran on GPU since we only parse SoccerKicks' pre-computed pose annotations
 
 ---
 

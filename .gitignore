@@ -22,3 +22,7 @@ Thumbs.db
 venv/
 ENV/
 env/
+
+# Next.js build dependencies and output
+node_modules/
+.next/
