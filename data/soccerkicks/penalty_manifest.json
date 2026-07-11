@@ -1,0 +1,66 @@
+[
+  {
+    "clip": "12_penalty",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/12_penalty/hmmr_output.pkl",
+    "frames": 116,
+    "joints_shape": [116, 25, 3],
+    "poses_shape": [116, 24, 3, 3],
+    "preferred": true
+  },
+  {
+    "clip": "16_penalty1",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/16_penalty1/hmmr_output.pkl",
+    "frames": 64,
+    "joints_shape": [64, 25, 3],
+    "poses_shape": [64, 24, 3, 3],
+    "preferred": true
+  },
+  {
+    "clip": "9_penalty",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/9_penalty/hmmr_output.pkl",
+    "frames": 54,
+    "joints_shape": [54, 25, 3],
+    "poses_shape": [54, 24, 3, 3],
+    "preferred": true
+  },
+  {
+    "clip": "17_penalty",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/17_penalty/hmmr_output.pkl",
+    "frames": 23,
+    "joints_shape": [23, 25, 3],
+    "poses_shape": [23, 24, 3, 3],
+    "preferred": true
+  },
+  {
+    "clip": "17_penalty1",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/17_penalty1/hmmr_output.pkl",
+    "frames": 82,
+    "joints_shape": [82, 25, 3],
+    "poses_shape": [82, 24, 3, 3],
+    "preferred": false
+  },
+  {
+    "clip": "14_penalty1",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/14_penalty1/hmmr_output.pkl",
+    "frames": 75,
+    "joints_shape": [75, 25, 3],
+    "poses_shape": [75, 24, 3, 3],
+    "preferred": false
+  },
+  {
+    "clip": "5_penalty6",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/5_penalty6/hmmr_output.pkl",
+    "frames": 72,
+    "joints_shape": [72, 25, 3],
+    "poses_shape": [72, 24, 3, 3],
+    "preferred": false
+  },
+  {
+    "clip": "5_penalty5",
+    "path": "/Users/nikhi/amd-hackathon/data/soccerkicks/5_penalty5/hmmr_output.pkl",
+    "frames": 46,
+    "joints_shape": [46, 25, 3],
+    "poses_shape": [46, 24, 3, 3],
+    "preferred": false
+  }
+]
