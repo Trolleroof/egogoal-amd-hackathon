@@ -13,13 +13,18 @@ import time
 import numpy as np
 import torch
 
-from retarget_penalty import ACT, OUTPUT_DIR, STAND, simulate
+from retarget_penalty import ACT, OUTPUT_DIR, STAND, compute_keyframes, simulate
 
 # A retarget-informed contact window: settle, backswing, strike, follow-through,
-# recover.  Only these three joints need residual tuning; all other controls
-# remain at the retargeter's standing reference for a stable pinned-base sim.
+# recover. Only these three joints need residual tuning; the rest retain the
+# video-retargeted motion, including torso and arms.
 TIMES = np.array([0.0, 0.35, 0.85, 1.07, 1.37, 2.0])
 JOINTS = ("right_hip_pitch", "left_hip_pitch", "left_knee")
+UPPER_BODY = (
+    "waist_yaw",
+    "left_shoulder_pitch", "left_shoulder_roll", "left_shoulder_yaw", "left_elbow",
+    "right_shoulder_pitch", "right_shoulder_roll", "right_shoulder_yaw", "right_elbow",
+)
 BACKSWING = np.array([1.13831395, -0.25168443, 0.43707199], dtype=np.float32)
 STRIKE = np.array([-1.44343491, -0.20594147, 0.52568297], dtype=np.float32)
 
@@ -45,11 +50,16 @@ def tune(dev: torch.device) -> tuple[np.ndarray, np.ndarray]:
         loss.backward()
         opt.step()
     values = param.detach().cpu().numpy()
-    ctrl = np.tile(STAND, (len(TIMES), 1))
+    source_times, source_ctrl = compute_keyframes()
+    ctrl = np.tile(STAND, (len(source_times), 1))
+    for name in UPPER_BODY:
+        ctrl[:, ACT[name]] = source_ctrl[:, ACT[name]]
     for i, name in enumerate(JOINTS):
-        ctrl[1, ACT[name]] = values[i]
-        ctrl[2:5, ACT[name]] = values[i + len(JOINTS)]
-    return TIMES, ctrl
+        targets = np.zeros(len(TIMES))
+        targets[1] = values[i]
+        targets[2:5] = values[i + len(JOINTS)]
+        ctrl[:, ACT[name]] = np.interp(source_times, TIMES, targets)
+    return source_times, ctrl
 
 
 def main() -> None:

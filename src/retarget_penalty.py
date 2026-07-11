@@ -26,15 +26,10 @@ Retargeting approach (rough, Day-1-milestone quality per plan.md):
     the torso visibly counter-rotate during the swing instead of staying
     rigid -- previously *every* waist/torso joint was left frozen, which is
     why the motion looked like only the hips-and-below were animated.
-  - Waist pitch/roll (forward/lateral torso lean), hip yaw, shoulder yaw,
-    and all wrist joints are still NOT retargeted -- SoccerKicks' keypoints
-    don't include a chest/pelvis marker independent of the hip->neck vector
-    already used to build the pelvis frame, so there's no honest way to
-    measure torso lean from this keypoint set without being circular.
-  - Root translation and ankle/foot orientation are NOT retargeted here
-    (pelvis stays kinematically pinned like the scripted shim, ankle_pitch
-    stays at the stand value) -- that cleanup is explicit Day-2 scope in
-    plan.md ("Fix root motion, support foot behavior").
+  - Waist pitch/roll use the observed neck-to-hip axis against the initial
+    body frame, and ``root_trajectory`` exposes the observed pelvis motion.
+    The latter is opt-in during replay because moving the free root changes
+    the scoring calibration.
 
 Usage:
     python src/retarget_penalty.py            # headless, prints diagnostics
@@ -89,7 +84,12 @@ CLAMP = {
     "left_shoulder_pitch": (-1.2, 1.2), "right_shoulder_pitch": (-1.2, 1.2),
     "left_shoulder_roll": (-0.3, 0.9), "right_shoulder_roll": (-0.9, 0.3),
     "left_elbow": (0.2, 2.2), "right_elbow": (0.2, 2.2),
+    "left_ankle_pitch": (-0.87, 0.52), "right_ankle_pitch": (-0.87, 0.52),
+    "left_ankle_roll": (-0.26, 0.26), "right_ankle_roll": (-0.26, 0.26),
+    "left_wrist_pitch": (-1.61, 1.61), "right_wrist_pitch": (-1.61, 1.61),
+    "left_wrist_yaw": (-1.61, 1.61), "right_wrist_yaw": (-1.61, 1.61),
     "waist_yaw": (-0.5, 0.5),
+    "waist_roll": (-0.35, 0.35), "waist_pitch": (-0.45, 0.45),
 }
 
 
@@ -139,6 +139,11 @@ def signed_roll(v: np.ndarray, down: np.ndarray, left: np.ndarray) -> float:
     return float(np.arctan2(v_left, v_down))
 
 
+def signed_yaw(v: np.ndarray, forward: np.ndarray, left: np.ndarray) -> float:
+    """Azimuth of a limb around the pelvis down axis."""
+    return float(np.arctan2(np.dot(v, left), np.dot(v, forward)))
+
+
 def trunk_yaw(j: dict[str, np.ndarray], down: np.ndarray) -> float:
     """Axial twist of the shoulder line relative to the hip line, projected
     onto the plane perpendicular to 'down'. This is the standard proxy for
@@ -158,6 +163,13 @@ def hinge_angle(v1: np.ndarray, v2: np.ndarray) -> float:
     """Unsigned angle between two segment vectors; 0 when collinear (straight)."""
     cos_a = np.clip(np.dot(normalize(v1), normalize(v2)), -1.0, 1.0)
     return float(np.arccos(cos_a))
+
+
+def foot_vector(j: dict[str, np.ndarray], side: str) -> np.ndarray:
+    """Toe direction from the SoccerKicks heel/toe markers."""
+    heel = j[f"{side}_heel"]
+    toe = (j[f"{side}_small toe"] + j[f"{side.lower()}_big toe"]) / 2
+    return toe - heel
 
 
 def clamp(name: str, value: float) -> float:
@@ -189,11 +201,21 @@ def retarget_frame(j: dict[str, np.ndarray], j0: dict[str, np.ndarray]) -> np.nd
 
         shank = j[f"{side}_ankle"] - j[f"{side}_knee"]
         knee_flex = hinge_angle(thigh, shank)
+        foot = foot_vector(j, side)
+        foot0 = foot_vector(j0, side)
+        ankle_pitch = -(signed_pitch(foot, down, forward)
+                        - signed_pitch(foot0, down0, forward0))
+        ankle_roll = sign * (signed_roll(foot, down, left)
+                             - signed_roll(foot0, down0, left0))
 
         key = f"{side.lower()}_hip_pitch"
         ctrl[ACT[key]] = clamp(key, hip_pitch)
         ctrl[ACT[f"{side.lower()}_hip_roll"]] = clamp(f"{side.lower()}_hip_roll", hip_roll)
         ctrl[ACT[f"{side.lower()}_knee"]] = clamp(f"{side.lower()}_knee", knee_flex)
+        ctrl[ACT[f"{side.lower()}_ankle_pitch"]] = clamp(
+            f"{side.lower()}_ankle_pitch", ankle_pitch)
+        ctrl[ACT[f"{side.lower()}_ankle_roll"]] = clamp(
+            f"{side.lower()}_ankle_roll", ankle_roll)
 
     for side, sign in (("Right", -1.0), ("Left", 1.0)):
         upper_arm = j[f"{side}_elbow"] - j[f"{side}_shoulder"]
@@ -206,21 +228,41 @@ def retarget_frame(j: dict[str, np.ndarray], j0: dict[str, np.ndarray]) -> np.nd
         base_roll = STAND[ACT[f"{side.lower()}_shoulder_roll"]]
         shoulder_roll = base_roll + sign * roll_delta
 
+        yaw_delta = signed_yaw(upper_arm, forward, left) - signed_yaw(upper_arm0, forward0, left0)
+        shoulder_yaw = sign * yaw_delta
+
         forearm = j[f"{side}_wrist"] - j[f"{side}_elbow"]
+        forearm0 = j0[f"{side}_wrist"] - j0[f"{side}_elbow"]
         elbow_flex = hinge_angle(upper_arm, forearm)
+        # No hand markers are supplied: follow the observed forearm in the
+        # measurable wrist pitch/yaw axes and leave wrist roll neutral.
+        wrist_pitch = -(signed_pitch(forearm, down, forward)
+                        - signed_pitch(forearm0, down0, forward0))
+        wrist_yaw = sign * (signed_yaw(forearm, forward, left)
+                            - signed_yaw(forearm0, forward0, left0))
 
         key = f"{side.lower()}_shoulder_pitch"
         ctrl[ACT[key]] = clamp(key, shoulder_pitch)
         ctrl[ACT[f"{side.lower()}_shoulder_roll"]] = clamp(f"{side.lower()}_shoulder_roll", shoulder_roll)
+        ctrl[ACT[f"{side.lower()}_shoulder_yaw"]] = clamp(f"{side.lower()}_shoulder_yaw", shoulder_yaw)
         ctrl[ACT[f"{side.lower()}_elbow"]] = clamp(f"{side.lower()}_elbow", elbow_flex)
+        ctrl[ACT[f"{side.lower()}_wrist_pitch"]] = clamp(
+            f"{side.lower()}_wrist_pitch", wrist_pitch)
+        ctrl[ACT[f"{side.lower()}_wrist_yaw"]] = clamp(
+            f"{side.lower()}_wrist_yaw", wrist_yaw)
+
+    # Torso orientation is measured against the initial body frame.  Using the
+    # per-frame pelvis frame here would cancel the lean by construction.
+    torso = j["Neck"] - (j["Right_hip"] + j["Left_hip"]) / 2
+    torso0 = j0["Neck"] - (j0["Right_hip"] + j0["Left_hip"]) / 2
+    torso_pitch = signed_pitch(torso, down0, forward0) - signed_pitch(torso0, down0, forward0)
+    torso_roll = signed_roll(torso, down0, left0) - signed_roll(torso0, down0, left0)
+    ctrl[ACT["waist_pitch"]] = clamp("waist_pitch", torso_pitch)
+    ctrl[ACT["waist_roll"]] = clamp("waist_roll", torso_roll)
 
     # Trunk twist (waist_yaw): the shoulder line rotating relative to the hip
     # line during the swing, which is what makes a kick look like a whole-body
-    # motion instead of an isolated leg swing. waist_pitch/roll (forward and
-    # lateral torso lean) stay pinned at 0 -- SoccerKicks' keypoints don't
-    # include a chest/pelvis marker independent of the hip->neck vector we
-    # already use to build the pelvis frame, so measuring lean from it would
-    # be circular rather than a real measurement.
+    # motion instead of an isolated leg swing.
     yaw_delta = trunk_yaw(j, down) - trunk_yaw(j0, down0)
     ctrl[ACT["waist_yaw"]] = clamp("waist_yaw", yaw_delta)
 
@@ -241,6 +283,19 @@ def compute_keyframes() -> tuple[np.ndarray, np.ndarray]:
     keyframe_ctrl = np.stack([retarget_frame(j, j0) for j in frames])
     keyframe_times = np.array([i / CLIP_FPS for i in range(len(frames))])
     return keyframe_times, keyframe_ctrl
+
+
+def compute_root_trajectory() -> tuple[np.ndarray, np.ndarray]:
+    """Return source pelvis motion in the simulator's local (x, y, z) frame."""
+    frames = load_clip()
+    j0 = frames[0]
+    hip0 = (j0["Right_hip"] + j0["Left_hip"]) / 2
+    _, left0, forward0 = pelvis_frame(j0)
+    offsets = []
+    for j in frames:
+        delta = (j["Right_hip"] + j["Left_hip"]) / 2 - hip0
+        offsets.append([np.dot(delta, left0), np.dot(delta, forward0), -np.dot(delta, pelvis_frame(j0)[0])])
+    return np.array([i / CLIP_FPS for i in range(len(frames))]), np.asarray(offsets, dtype=float)
 
 
 def _interp(times: list[float], ctrls: list[np.ndarray], t: float) -> np.ndarray:
@@ -278,6 +333,7 @@ def simulate(
     roll_time: float = 6.0,
     want_video: bool = False,
     camera: str = "kick_cam",
+    root_trajectory: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> dict:
     """Replay a keyframe ctrl trajectory in the real MuJoCo scene and report
     what actually happened to the ball -- this is the single source of truth
@@ -331,7 +387,12 @@ def simulate(
         t = min(step * dt, duration)
         ctrl = _interp(list(keyframe_times), list(keyframe_ctrl), t)
         data.ctrl[:] = ctrl
-        data.qpos[:3] = pelvis_pos
+        if root_trajectory is None:
+            data.qpos[:3] = pelvis_pos
+        else:
+            rt, rp = root_trajectory
+            offset = _interp(list(rt), list(rp), t)
+            data.qpos[:3] = pelvis_pos + offset
         data.qpos[3:7] = pelvis_quat
         data.qvel[:6] = 0.0
         mujoco.mj_step(model, data)
@@ -391,6 +452,7 @@ def main() -> None:
     want_video = "--video" in sys.argv
     use_refined = "--refined" in sys.argv
     use_scoring = "--scoring" in sys.argv
+    use_fullbody = "--fullbody" in sys.argv
     camera = "overview" if "--overview" in sys.argv else "kick_cam"
 
     if use_scoring and SCORING_TRAJ_PATH.exists():
@@ -407,7 +469,13 @@ def main() -> None:
     print(f"retargeted {len(keyframe_times)} keyframes from {CLIP_NAME} "
           f"({len(list(ANNOTATIONS_DIR.glob('frame_*_joints.json')))} source frames)")
 
-    result = simulate(keyframe_times, keyframe_ctrl, want_video=want_video, camera=camera)
+    result = simulate(
+        keyframe_times,
+        keyframe_ctrl,
+        want_video=want_video,
+        camera=camera,
+        root_trajectory=compute_root_trajectory() if use_fullbody else None,
+    )
 
     print(f"min_foot_ball_dist={result['min_foot_ball_dist']:.3f} m")
     print(f"max_ball_speed={result['max_ball_speed']:.3f} m/s")
@@ -418,7 +486,12 @@ def main() -> None:
     print(f"SCORED={result['scored']}  crossing_point={result['crossing_point']}")
 
     if want_video and result["frames"]:
-        out_name = "retargeted_penalty_scoring.mp4" if use_scoring else "retargeted_penalty_refined.mp4" if use_refined else "retargeted_penalty.mp4"
+        out_name = (
+            "retargeted_penalty_scoring.mp4" if use_scoring
+            else "retargeted_penalty_refined.mp4" if use_refined
+            else "retargeted_penalty_fullbody.mp4" if use_fullbody
+            else "retargeted_penalty.mp4"
+        )
         write_video(result["frames"], OUTPUT_DIR / out_name)
 
 
