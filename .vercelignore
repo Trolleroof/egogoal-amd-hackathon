@@ -1,0 +1,15 @@
+data
+models
+outputs
+scenes
+scripts
+src
+*.pptx
+*.md
+requirements.txt
+create_hack_pos_deck.js
+node_modules
+.venv
+.uv-cache
+.next
+.git

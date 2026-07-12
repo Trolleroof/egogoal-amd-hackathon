@@ -26,3 +26,13 @@ env/
 # Next.js build dependencies and output
 node_modules/
 .next/
+.vercel
+
+# Large data/model/output assets (uploaded separately, not part of frontend)
+data/
+models/
+outputs/
+/*.mp4
+*.pkl
+*.STL
+*.pptx
