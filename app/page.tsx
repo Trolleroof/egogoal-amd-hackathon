@@ -1,4 +1,4 @@
-import GoalieLab from "./goalie-lab";
+import Link from "next/link";
 
 const capabilities = [
   ["01", "Read the motion", "Uses SoccerKicks 3D pose outputs from a recorded penalty kick. No pose-estimation claim: the project parses the dataset's supplied annotations."],
@@ -7,12 +7,24 @@ const capabilities = [
   ["04", "Verify in physics", "Replays the result in MuJoCo with a real ball, goal geometry, and grass-like rolling friction. The simulation is the final arbiter."],
 ];
 
+const constraints = [
+  ["01", "Bodies do not match", "A human pose sequence cannot be copied joint-for-joint onto G1. Link lengths, joint limits, and contact geometry change the motion."],
+  ["02", "Motors have limits", "A human strike says nothing about actuator saturation or how much impulse reaches the ball once the robot meets the ground."],
+  ["03", "Physics decides", "Grass-like rolling friction removes the easy answer: a kick must carry the ball through the goal mouth, not merely make contact."],
+];
+
+const applications = [
+  ["SPORTS TRAINING", "Compare a reference action with a robot execution inside the same legible task."],
+  ["VIDEO-TO-SKILL", "A compact testbed for turning annotated demonstrations into controllable embodied behavior."],
+  ["ROBOTICS RESEARCH", "A reproducible place to study retargeting, contact, and trajectory refinement together."],
+];
+
 export default function Home() {
   return (
     <main>
       <nav className="nav shell" aria-label="Primary navigation">
         <a className="wordmark" href="#top">MESSI<span>.</span></a>
-        <div className="nav-links"><a href="#research">Research</a><a href="#capabilities">Capabilities</a><a href="#goalie-lab">Goalie Lab</a></div>
+        <div className="nav-links"><a href="#research">Research</a><a href="#method">Method</a><a href="#vision">Vision</a><Link href="/lab">Goalie Lab</Link></div>
         <a className="nav-badge" href="#evidence">G1 Penalty Kick <b>MI300X</b></a>
       </nav>
 
@@ -40,13 +52,47 @@ export default function Home() {
         <div className="principles"><div><span>01</span><h3>Why this task</h3><p>A penalty kick is compact, legible, and easy to score. One motion, one ball, one outcome.</p></div><div><span>02</span><h3>How we approached it</h3><p>Use the dataset's supplied pose, map it onto G1, then refine the trajectory on MI300X instead of inventing motion from scratch.</p></div><div><span>03</span><h3>What counts as success</h3><p>No proxy metrics. The kick only works if the ball crosses the line in MuJoCo.</p></div></div>
       </section>
 
-      <section className="capability-section" id="capabilities"><div className="shell"><div className="section-heading"><p className="section-kicker">02 / PIPELINE</p><h2>From source clip<br /><em>to replay.</em></h2></div><div className="capability-list">{capabilities.map(([number, title, detail]) => <article className="capability" key={number}><span>{number}</span><h3>{title}</h3><p>{detail}</p><b>↗</b></article>)}</div></div></section>
+      <section className="constraint-section" id="method">
+        <div className="shell">
+          <div className="constraint-heading"><p className="section-kicker">02 / THE DYNAMICS GAP</p><p>Video is a useful reference. It is not a control policy.</p></div>
+          <div className="constraint-grid">{constraints.map(([number, title, detail]) => <article key={number}><span>{number}</span><h3>{title}</h3><p>{detail}</p></article>)}</div>
+        </div>
+      </section>
 
-      <section className="evidence shell" id="evidence"><div className="section-kicker">03 / EVIDENCE</div><div className="evidence-layout"><div><h2>See the retargeted<br />kick <em>run.</em></h2><p>The current replay shows the SoccerKicks-derived control trajectory on the G1 model. It is a real execution artifact from the pipeline, not a concept render or storyboard.</p><ul><li>Source: SoccerKicks penalty motion</li><li>Robot: Unitree G1 in MuJoCo</li><li>Refinement: PyTorch / ROCm-ready</li></ul></div><div className="video-wrap"><video controls muted playsInline preload="metadata" poster="/soccer-scene.png"><source src="/refined-penalty.mp4" type="video/mp4" />Your browser does not support video playback.</video><div className="video-caption"><span>REPLAY / REFINED TRAJECTORY</span><span>00:00</span></div></div></div></section>
+      <section className="capability-section" id="capabilities"><div className="shell"><div className="section-heading"><p className="section-kicker">03 / PIPELINE</p><h2>From source clip<br /><em>to replay.</em></h2></div><div className="capability-list">{capabilities.map(([number, title, detail]) => <article className="capability" key={number}><span>{number}</span><h3>{title}</h3><p>{detail}</p><b>↗</b></article>)}</div></div></section>
 
-      <GoalieLab />
+      <section className="amd-section"><div className="shell amd-layout"><div><p className="section-kicker">04 / AMD IN THE LOOP</p><h2>Use acceleration<br />where the search<br /><em>actually is.</em></h2></div><div className="amd-copy"><p>MESSI does not claim GPU pose estimation: SoccerKicks already ships the pose annotations. The AMD workload is the expensive control search—batching power, aim, and timing candidates in PyTorch/ROCm, then replaying the winner in full MuJoCo physics.</p><div className="amd-steps"><span>ANNOTATIONS<br /><b>SUPPLIED</b></span><i>→</i><span>TRAJECTORY SEARCH<br /><b>ROCm / MI300X</b></span><i>→</i><span>FINAL CHECK<br /><b>MUJOCO</b></span></div><small>GPU candidates guide the search. Goal-line crossing remains the acceptance test.</small></div></div></section>
 
-      <section className="roadmap shell" id="roadmap"><p className="section-kicker">05 / NEXT STEPS</p><div className="roadmap-grid"><h2>What comes<br /><em>next.</em></h2><div><p>The main job is still the same: get one penalty kick to score reliably in physics. Everything here is a follow-on once that result is solid.</p><div className="future-tags"><span>More reference clips</span><span>Continuous aim tuning</span><span>Moving goalkeeper</span><span>Residual policy</span><span>Sim-to-real research</span></div></div></div></section>
+      <section className="evidence shell" id="evidence"><div className="section-kicker">05 / EVIDENCE</div><div className="evidence-layout"><div><h2>See the retargeted<br />kick <em>run.</em></h2><p>The current replay shows the SoccerKicks-derived control trajectory on the G1 model. It is a real execution artifact from the pipeline, not a concept render or storyboard.</p><ul><li>Source: SoccerKicks penalty motion</li><li>Robot: Unitree G1 in MuJoCo</li><li>Refinement: PyTorch / ROCm-ready</li></ul></div><div className="video-wrap"><video controls muted playsInline preload="metadata" poster="/kick-contact.jpg"><source src="/refined-penalty.mp4" type="video/mp4" />Your browser does not support video playback.</video><div className="video-caption"><span>REPLAY / REFINED TRAJECTORY</span><span>00:00</span></div></div></div></section>
+
+      <section className="goalie-lab" id="goalie-lab">
+        <div className="shell goalie-lab-inner">
+          <div className="goalie-intro">
+            <p className="section-kicker">06 / INTERACTIVE PHYSICS</p>
+            <h2>Place the keeper.<br /><em>Find the lane.</em></h2>
+            <p>The Goalie Lab puts you in charge of the defense. Drag the keeper across the goal mouth, then watch a learned policy pick its lane, power, and tempo — verified by a real MuJoCo rollout rendered straight from the simulator.</p>
+            <div className="goalie-readout"><span>GOAL MOUTH</span><strong>3.66 m</strong></div>
+            <Link className="run-replay lab-cta" href="/lab">Run your own trials →</Link>
+            <p className="goalie-note">Real MuJoCo physics, compiled to WASM. No install, no queue — it runs on your machine.</p>
+          </div>
+
+          <div className="goalie-stage" aria-label="Stylized goal mouth with a sweeping keeper and shot line">
+            <div className="goalie-stage-top"><span>GOAL MOUTH / 3.66 M</span><span>KEEPER SWEEP</span></div>
+            <div className="goalie-field goalie-art">
+              <div className="goal-frame"><i /><i /><b /></div>
+              <div className="shot-line" />
+              <div className="shot-ball" />
+              <div className="goalie-marker"><i /><b /><span /><span /></div>
+              <div className="goalie-shadow" />
+            </div>
+            <div className="goalie-stage-bottom"><span>-1.58 m</span><b>OPEN THE LAB TO TAKE CONTROL</b><span>+1.58 m</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="vision-section shell" id="vision"><div><p className="section-kicker">07 / PRODUCT VISION</p><h2>One kick is a<br /><em>useful unit.</em></h2></div><div className="vision-copy"><p>The narrow penalty task is the proof point, not the ceiling. If demonstration-to-physics transfer works here, it becomes a repeatable way to study many compact embodied skills.</p><div className="application-grid">{applications.map(([title, detail]) => <article key={title}><span>↗</span><h3>{title}</h3><p>{detail}</p></article>)}</div><small>Future work: more clips, continuous aim tuning, moving keepers, a learned locomotion-to-kick transition, and sim-to-real validation.</small></div></section>
+
+      <section className="roadmap shell" id="roadmap"><p className="section-kicker">08 / NEXT STEPS</p><div className="roadmap-grid"><h2>What comes<br /><em>next.</em></h2><div><p>The main job is still the same: get one penalty kick to score reliably in physics. Everything here is a follow-on once that result is solid.</p><div className="future-tags"><span>More reference clips</span><span>Continuous aim tuning</span><span>Moving goalkeeper</span><span>Residual policy</span><span>Sim-to-real research</span></div></div></div></section>
 
       <footer><div className="shell footer-inner"><a className="wordmark" href="#top">MESSI<span>.</span></a><p>Motion Estimation for Soccer Skill Imitation<br />SoccerKicks to G1 in MuJoCo</p><a href="#top">Back to top ↑</a></div></footer>
     </main>

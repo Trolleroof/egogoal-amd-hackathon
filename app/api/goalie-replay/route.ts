@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -22,13 +23,20 @@ export async function POST(request: Request) {
     const cwd = process.cwd();
     const localPython = join(cwd, ".venv", "bin", "python");
     const python = process.env.PYTHON_BIN ?? (existsSync(localPython) ? localPython : "python3");
-    const { stdout } = await run(python, ["src/goalie_demo.py", "--goalie-x", String(goalieX), "--video"], {
-      cwd,
-      timeout: 120000,
-      maxBuffer: 1024 * 1024,
-    });
+    const id = randomUUID();
+    const videoPath = join(cwd, "outputs", "replays", `${id}.mp4`);
+    const { stdout } = await run(
+      python,
+      ["src/goalie_demo.py", "--goalie-x", String(goalieX), "--video", videoPath],
+      {
+        cwd,
+        timeout: 120000,
+        maxBuffer: 8 * 1024 * 1024,
+      },
+    );
     const payload = JSON.parse(stdout.trim().split("\n").at(-1) ?? "{}");
-    return NextResponse.json({ ...payload, video_url: payload.video_url ? `${payload.video_url}?run=${Date.now()}` : undefined });
+    payload.video = `/api/goalie-replay/video/${id}`;
+    return NextResponse.json(payload);
   } catch (error) {
     const message = error instanceof Error ? error.message : "MuJoCo CPU replay failed";
     return NextResponse.json({ error: `MuJoCo replay unavailable: ${message}` }, { status: 503 });
