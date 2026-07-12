@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[a-f0-9-]{36}$/.test(id)) {
+  if (!/^[a-f0-9-]{36}(_[a-z]+)?$/.test(id)) {
     return NextResponse.json({ error: "invalid replay id" }, { status: 400 });
   }
   try {

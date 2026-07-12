@@ -1,0 +1,140 @@
+<mujoco model="soccer_goal_scene">
+  <include file="../models/unitree_g1/g1.xml"/>
+
+  <asset>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.55 0.72 0.9" rgb2="0.95 0.97 1" width="256" height="256"/>
+    <texture name="ground_tex" type="2d" builtin="checker" rgb1="0.18 0.42 0.2" rgb2="0.13 0.32 0.15" width="256" height="256"/>
+    <material name="ground_mat" texture="ground_tex" texrepeat="6 6" reflectance="0.05"/>
+    <material name="pitch_mat" rgba="0.08 0.42 0.16 1"/>
+    <material name="pitch_line" rgba="0.95 0.95 0.90 1"/>
+    <material name="goal_frame" rgba="0.1 0.1 0.8 1"/>
+    <material name="goal_net" rgba="1 1 1 0.15"/>
+    <material name="pitch_border" rgba="0.9 0.9 0.92 1" reflectance="0.1"/>
+    <!-- Soccer ball texture: dm_control locomotion/soccer cube-map asset
+         (google-deepmind/dm_control, Apache-2.0). -->
+    <texture name="soccer_ball" type="cube"
+             fileup="../models/soccer_ball_assets/up.png"
+             filedown="../models/soccer_ball_assets/down.png"
+             filefront="../models/soccer_ball_assets/front.png"
+             fileback="../models/soccer_ball_assets/back.png"
+             fileleft="../models/soccer_ball_assets/left.png"
+             fileright="../models/soccer_ball_assets/right.png"/>
+    <material name="soccer_ball" texture="soccer_ball"/>
+  </asset>
+
+  <option gravity="0 0 -9.81"/>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <headlight ambient="0.2 0.2 0.2" diffuse="0.5 0.5 0.5"/>
+    <rgba haze="0.15 0.2 0.25 1"/>
+  </visual>
+
+  <worldbody>
+    <geom name="pitch" type="plane" size="12 12 0.1" friction="1 0.05 0.02" material="pitch_mat"/>
+    <camera name="overview" pos="0 -15 7" xyaxes="1 0 0 0 0.48 0.88"/>
+    <camera name="kick_cam" mode="targetbody" target="pelvis" pos="4 -3.2 1.3"/>
+
+    <!-- Standard soccer-pitch markings, matching the DM Control field style. -->
+    <geom name="halfway_line" type="box" pos="0 0 0.006" size="6 0.025 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="sideline_left" type="box" pos="-6 0 0.006" size="0.025 12 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="sideline_right" type="box" pos="6 0 0.006" size="0.025 12 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="goal_line" type="box" pos="0 10.5 0.006" size="6 0.025 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="penalty_left" type="box" pos="-2.75 9.0 0.006" size="0.025 1.5 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="penalty_right" type="box" pos="2.75 9.0 0.006" size="0.025 1.5 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="penalty_top" type="box" pos="0 7.5 0.006" size="2.75 0.025 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="goalbox_left" type="box" pos="-1.25 9.75 0.006" size="0.025 0.75 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="goalbox_right" type="box" pos="1.25 9.75 0.006" size="0.025 0.75 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+    <geom name="goalbox_top" type="box" pos="0 9.0 0.006" size="1.25 0.025 0.006" material="pitch_line" contype="0" conaffinity="0"/>
+
+    <!-- Pitch boundary wall enclosing the play area. -->
+    <body name="pitch_border" pos="0 0 0">
+      <geom name="border_north" type="box" pos="0 12 0.15" size="12 0.12 0.15" material="pitch_border"/>
+      <geom name="border_south" type="box" pos="0 -12 0.15" size="12 0.12 0.15" material="pitch_border"/>
+      <geom name="border_east" type="box" pos="12 0 0.15" size="0.12 12 0.15" material="pitch_border"/>
+      <geom name="border_west" type="box" pos="-12 0 0.15" size="0.12 12 0.15" material="pitch_border"/>
+    </body>
+
+    <!-- Goal shape follows dm_control's locomotion/soccer `Goal` class: a front
+         post/crossbar frame, ground-level base rails running the full goal
+         depth, and diagonal back support struts (post -> back-bottom corner)
+         with a net strung across, per the dm_control soccer README reference.
+         Size uses the mini-football spec: goal_side=1.22m, goal_length=3.66m. -->
+    <body name="goal" pos="0 10.5 0">
+      <geom name="left_post" type="capsule" fromto="-1.83 0 0 -1.83 0 1.22" size="0.07" material="goal_frame"/>
+      <geom name="right_post" type="capsule" fromto="1.83 0 0 1.83 0 1.22" size="0.07" material="goal_frame"/>
+      <geom name="crossbar" type="capsule" fromto="-1.83 0 1.22 1.83 0 1.22" size="0.071" material="goal_frame"/>
+
+      <geom name="left_base" type="capsule" fromto="-1.83 0 0 -1.83 1.22 0" size="0.07" material="goal_frame"/>
+      <geom name="right_base" type="capsule" fromto="1.83 0 0 1.83 1.22 0" size="0.07" material="goal_frame"/>
+      <geom name="back_base" type="capsule" fromto="-1.83 1.22 0 1.83 1.22 0" size="0.07" material="goal_frame"/>
+
+      <geom name="left_support" type="capsule" fromto="-1.83 1.22 0 -1.83 0.488 1.22" size="0.055" material="goal_frame"/>
+      <geom name="left_top_support" type="capsule" fromto="-1.83 0.488 1.22 -1.83 0 1.22" size="0.055" material="goal_frame"/>
+      <geom name="right_support" type="capsule" fromto="1.83 1.22 0 1.83 0.488 1.22" size="0.055" material="goal_frame"/>
+      <geom name="right_top_support" type="capsule" fromto="1.83 0.488 1.22 1.83 0 1.22" size="0.055" material="goal_frame"/>
+
+      <!-- Back net woven mesh: the slanted plane runs from the crossbar
+           (y=0, z=1.22) down to the back base rail (y=1.22, z=0). Vertical
+           strands run down the slope, horizontal strands span the goal width. -->
+      <geom name="net_back_vert0" type="capsule" fromto="-1.83 0 1.22 -1.83 1.22 0" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_vert1" type="capsule" fromto="-1.22 0 1.22 -1.22 1.22 0" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_vert2" type="capsule" fromto="-0.61 0 1.22 -0.61 1.22 0" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_vert3" type="capsule" fromto="0 0 1.22 0 1.22 0" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_vert4" type="capsule" fromto="0.61 0 1.22 0.61 1.22 0" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_vert5" type="capsule" fromto="1.22 0 1.22 1.22 1.22 0" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_vert6" type="capsule" fromto="1.83 0 1.22 1.83 1.22 0" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_horiz0" type="capsule" fromto="-1.83 0.244 0.976 1.83 0.244 0.976" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_horiz1" type="capsule" fromto="-1.83 0.488 0.732 1.83 0.488 0.732" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_horiz2" type="capsule" fromto="-1.83 0.732 0.488 1.83 0.732 0.488" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_back_horiz3" type="capsule" fromto="-1.83 0.976 0.244 1.83 0.976 0.244" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+
+      <!-- Top net woven mesh: horizontal panel at z=1.22 spanning y=0..0.488. -->
+      <geom name="net_top_vert0" type="capsule" fromto="-1.83 0 1.22 -1.83 0.488 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_vert1" type="capsule" fromto="-1.22 0 1.22 -1.22 0.488 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_vert2" type="capsule" fromto="-0.61 0 1.22 -0.61 0.488 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_vert3" type="capsule" fromto="0 0 1.22 0 0.488 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_vert4" type="capsule" fromto="0.61 0 1.22 0.61 0.488 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_vert5" type="capsule" fromto="1.22 0 1.22 1.22 0.488 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_vert6" type="capsule" fromto="1.83 0 1.22 1.83 0.488 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_horiz0" type="capsule" fromto="-1.83 0.122 1.22 1.83 0.122 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_horiz1" type="capsule" fromto="-1.83 0.244 1.22 1.83 0.244 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_top_horiz2" type="capsule" fromto="-1.83 0.366 1.22 1.83 0.366 1.22" size="0.01" material="goal_net" contype="0" conaffinity="0"/>
+
+      <geom name="net_left_fan0" type="capsule" fromto="-1.83 0 0 -1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_fan1" type="capsule" fromto="-1.83 0 0.244 -1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_fan2" type="capsule" fromto="-1.83 0 0.488 -1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_fan3" type="capsule" fromto="-1.83 0 0.732 -1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_fan4" type="capsule" fromto="-1.83 0 0.976 -1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_fan5" type="capsule" fromto="-1.83 0 1.22 -1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_cross0" type="capsule" fromto="-1.83 0.366 0 -1.83 0.366 0.854" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_cross1" type="capsule" fromto="-1.83 0.640 0 -1.83 0.640 0.580" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_left_cross2" type="capsule" fromto="-1.83 0.915 0 -1.83 0.915 0.305" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+
+      <geom name="net_right_fan0" type="capsule" fromto="1.83 0 0 1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_fan1" type="capsule" fromto="1.83 0 0.244 1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_fan2" type="capsule" fromto="1.83 0 0.488 1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_fan3" type="capsule" fromto="1.83 0 0.732 1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_fan4" type="capsule" fromto="1.83 0 0.976 1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_fan5" type="capsule" fromto="1.83 0 1.22 1.83 1.22 0" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_cross0" type="capsule" fromto="1.83 0.366 0 1.83 0.366 0.854" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_cross1" type="capsule" fromto="1.83 0.640 0 1.83 0.640 0.580" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+      <geom name="net_right_cross2" type="capsule" fromto="1.83 0.915 0 1.83 0.915 0.305" size="0.012" material="goal_net" contype="0" conaffinity="0"/>
+    </body>
+
+    <!-- A deliberately simple, immovable keeper for the interactive penalty
+         demo. Python updates this body's x position before each rollout. -->
+    <body name="goalie" pos="0 10.0 0">
+      <geom name="goalie_torso" type="capsule" fromto="0 0 0.18 0 0 1.02" size="0.20" rgba="0.96 0.33 0.15 1"/>
+      <geom name="goalie_left_arm" type="capsule" fromto="0 0 0.82 -0.55 0 1.00" size="0.09" rgba="0.96 0.33 0.15 1"/>
+      <geom name="goalie_right_arm" type="capsule" fromto="0 0 0.82 0.55 0 1.00" size="0.09" rgba="0.96 0.33 0.15 1"/>
+      <geom name="goalie_left_leg" type="capsule" fromto="-0.10 0 0.45 -0.18 0 0.04" size="0.10" rgba="0.13 0.16 0.22 1"/>
+      <geom name="goalie_right_leg" type="capsule" fromto="0.10 0 0.45 0.18 0 0.04" size="0.10" rgba="0.13 0.16 0.22 1"/>
+    </body>
+
+    <body name="ball" pos="0 1.33 0.35">
+      <freejoint name="ball_free"/>
+      <geom name="ball_geom" type="sphere" size="0.117" mass="0.45" condim="6" contype="1" conaffinity="1" material="soccer_ball"/>
+    </body>
+  </worldbody>
+</mujoco>

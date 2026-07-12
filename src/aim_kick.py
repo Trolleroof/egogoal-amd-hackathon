@@ -90,8 +90,8 @@ def calibrate_offset(t2: np.ndarray, c2: np.ndarray) -> np.ndarray:
     """Empirically find the xy pelvis shift that makes the swing strike the
     ball cleanly toward the goal.
 
-    The ball was originally placed for the hand-authored kick; the
-    video-retargeted swing passes somewhere else entirely. Predicting the
+    The video-retargeted swing can pass somewhere other than the nominal
+    ball position. Predicting the
     contact point analytically is unreliable (the recorded body origin is
     the ankle -- the toe leads it by ~15 cm and can clip the ball during the
     backswing), so instead: record the ball-free foot path, take the fastest

@@ -1,5 +1,6 @@
 # EgoGoal core dependencies
 mujoco
 numpy
+torch
 Pillow
 yt-dlp

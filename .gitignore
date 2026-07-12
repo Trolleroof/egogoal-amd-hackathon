@@ -36,3 +36,11 @@ outputs/
 *.pkl
 *.STL
 *.pptx
+
+# Presentation tools and assets
+create_hack_pos_deck.js
+inspect_pptx.py
+
+# Minor markdown documentation (keeping README.md)
+*.md
+!README.md

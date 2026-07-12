@@ -34,6 +34,12 @@
     <geom name="pitch" type="plane" size="12 12 0.1" friction="1 0.05 0.02" material="pitch_mat"/>
     <camera name="overview" pos="0 -15 7" xyaxes="1 0 0 0 0.48 0.88"/>
     <camera name="kick_cam" mode="targetbody" target="pelvis" pos="4 -3.2 1.3"/>
+    <!-- Behind the goal, watching the shot arrive at the keeper. -->
+    <camera name="goal_cam" mode="targetbody" target="pelvis" pos="0 13.4 2.0"/>
+    <!-- Side touchline camera keeping striker and goal mouth in frame. -->
+    <camera name="side_cam" pos="-7.5 5.8 2.0" xyaxes="0 -1 0 0.169 0 0.986"/>
+    <!-- Tracks the ball itself from kick to goal line. -->
+    <camera name="ball_cam" mode="targetbody" target="ball" pos="-3.2 3.0 1.5"/>
 
     <!-- Standard soccer-pitch markings, matching the DM Control field style. -->
     <geom name="halfway_line" type="box" pos="0 0 0.006" size="6 0.025 0.006" material="pitch_line" contype="0" conaffinity="0"/>

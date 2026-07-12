@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ReplayViewer from "./replay-viewer";
 
 const capabilities = [
   ["01", "Read the motion", "Uses SoccerKicks 3D pose outputs from a recorded penalty kick. No pose-estimation claim: the project parses the dataset's supplied annotations."],
@@ -44,8 +45,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="proof-bar"><div className="shell proof-grid"><p>ONE RECORDED<br /><strong>PENALTY KICK</strong></p><p>ONE HUMANOID<br /><strong>G1 EXECUTION</strong></p><p>ONE QUESTION<br /><strong>DOES IT SCORE?</strong></p><p className="proof-note">A narrow test from sports footage to robot behavior.</p></div></section>
-
       <section className="research shell" id="research">
         <div className="section-kicker">01 / THE THESIS</div>
         <div className="thesis"><h2>Start small.<br />Make it <em>real.</em></h2><p>Sports video captures timing, balance, and follow-through that are hard to script by hand. Our approach is deliberately narrow: take one meaningful action, preserve its character through retargeting, and judge it by what happens to the ball in physics.</p></div>
@@ -63,7 +62,20 @@ export default function Home() {
 
       <section className="amd-section"><div className="shell amd-layout"><div><p className="section-kicker">04 / AMD IN THE LOOP</p><h2>Use acceleration<br />where the search<br /><em>actually is.</em></h2></div><div className="amd-copy"><p>MESSI does not claim GPU pose estimation: SoccerKicks already ships the pose annotations. The AMD workload is the expensive control search—batching power, aim, and timing candidates in PyTorch/ROCm, then replaying the winner in full MuJoCo physics.</p><div className="amd-steps"><span>ANNOTATIONS<br /><b>SUPPLIED</b></span><i>→</i><span>TRAJECTORY SEARCH<br /><b>ROCm / MI300X</b></span><i>→</i><span>FINAL CHECK<br /><b>MUJOCO</b></span></div><small>GPU candidates guide the search. Goal-line crossing remains the acceptance test.</small></div></div></section>
 
-      <section className="evidence shell" id="evidence"><div className="section-kicker">05 / EVIDENCE</div><div className="evidence-layout"><div><h2>See the retargeted<br />kick <em>run.</em></h2><p>The current replay shows the SoccerKicks-derived control trajectory on the G1 model. It is a real execution artifact from the pipeline, not a concept render or storyboard.</p><ul><li>Source: SoccerKicks penalty motion</li><li>Robot: Unitree G1 in MuJoCo</li><li>Refinement: PyTorch / ROCm-ready</li></ul></div><div className="video-wrap"><video controls muted playsInline preload="metadata" poster="/kick-contact.jpg"><source src="/refined-penalty.mp4" type="video/mp4" />Your browser does not support video playback.</video><div className="video-caption"><span>REPLAY / REFINED TRAJECTORY</span><span>00:00</span></div></div></div></section>
+      <section className="evidence shell" id="evidence"><div className="section-kicker">05 / EVIDENCE</div><div className="evidence-layout"><div><h2>See the retargeted<br />kick <em>run.</em></h2><p>Choose any camera to inspect the same latest neutral-recovery replay: G1 starts ready, strikes, then returns upright after the ball is away. It is a real MuJoCo execution artifact, not a concept render or storyboard.</p><ul><li>Source: SoccerKicks penalty motion</li><li>Robot: Unitree G1 in MuJoCo</li><li>Views: overview, contact, goal line, side</li></ul></div><ReplayViewer /></div></section>
+
+      <section className="motion-gallery" aria-labelledby="motion-gallery-title">
+        <div className="shell">
+          <div className="gallery-heading"><div><p className="section-kicker">05A / MOTION PROOF</p><h2 id="motion-gallery-title">One kick.<br /><em>Five viewpoints.</em></h2></div><p>Same verified rollout, cut into the angles that make contact, flight, and recovery legible.</p></div>
+          <div className="gallery-grid">
+            <figure className="gallery-card gallery-card-wide"><img src="/media/neutral-overview.gif" alt="Overview GIF of G1 beginning upright, taking the penalty kick, and returning to neutral" /><figcaption><span>OVERVIEW</span><b>READY → STRIKE → RESET</b></figcaption></figure>
+            <figure className="gallery-card"><img src="/media/neutral-kick.gif" alt="Kick-camera GIF showing G1 foot-to-ball contact and neutral recovery" /><figcaption><span>KICK CAM</span><b>CONTACT ARC</b></figcaption></figure>
+            <figure className="gallery-card"><img src="/media/neutral-goal.gif" alt="Goal-camera GIF showing the keeper, ball flight, and G1 returning upright" /><figcaption><span>GOAL CAM</span><b>GOAL-LINE CROSSING</b></figcaption></figure>
+            <figure className="gallery-card gallery-card-side"><img src="/media/neutral-side.gif" alt="Side-profile GIF showing the kick follow-through and upright recovery" /><figcaption><span>SIDE PROFILE</span><b>NEUTRAL RECOVERY</b></figcaption></figure>
+          </div>
+          <div className="gallery-footer"><span>REPLAY / POLICY-SELECTED</span><span>MUJOCO · G1 · 29 DOF</span></div>
+        </div>
+      </section>
 
       <section className="goalie-lab" id="goalie-lab">
         <div className="shell goalie-lab-inner">
@@ -90,9 +102,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="vision-section shell" id="vision"><div><p className="section-kicker">07 / PRODUCT VISION</p><h2>One kick is a<br /><em>useful unit.</em></h2></div><div className="vision-copy"><p>The narrow penalty task is the proof point, not the ceiling. If demonstration-to-physics transfer works here, it becomes a repeatable way to study many compact embodied skills.</p><div className="application-grid">{applications.map(([title, detail]) => <article key={title}><span>↗</span><h3>{title}</h3><p>{detail}</p></article>)}</div><small>Future work: more clips, continuous aim tuning, moving keepers, a learned locomotion-to-kick transition, and sim-to-real validation.</small></div></section>
+      <section className="vision-section shell" id="vision"><div><p className="section-kicker">07 / WHERE THIS GOES</p><h2>One kick is a<br /><em>useful unit.</em></h2></div><div className="vision-copy"><p>The narrow penalty task is the proof point, not the ceiling. If demonstration-to-physics transfer works here, it becomes a repeatable way to study many compact embodied skills.</p><div className="application-grid">{applications.map(([title, detail]) => <article key={title}><span>↗</span><h3>{title}</h3><p>{detail}</p></article>)}</div><div className="vision-next"><p>Next: expand the motion bank, tune aim continuously, add a moving goalkeeper, and test the learned skill beyond simulation.</p><div className="future-tags"><span>More reference clips</span><span>Continuous aim tuning</span><span>Moving goalkeeper</span><span>Residual policy</span><span>Sim-to-real research</span></div></div></div></section>
 
-      <section className="roadmap shell" id="roadmap"><p className="section-kicker">08 / NEXT STEPS</p><div className="roadmap-grid"><h2>What comes<br /><em>next.</em></h2><div><p>The main job is still the same: get one penalty kick to score reliably in physics. Everything here is a follow-on once that result is solid.</p><div className="future-tags"><span>More reference clips</span><span>Continuous aim tuning</span><span>Moving goalkeeper</span><span>Residual policy</span><span>Sim-to-real research</span></div></div></div></section>
 
       <footer><div className="shell footer-inner"><a className="wordmark" href="#top">MESSI<span>.</span></a><p>Motion Estimation for Soccer Skill Imitation<br />SoccerKicks to G1 in MuJoCo</p><a href="#top">Back to top ↑</a></div></footer>
     </main>

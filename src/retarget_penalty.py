@@ -1,12 +1,10 @@
 """Retarget the SoccerKicks `12_penalty` clip's 3D joint annotations onto the
 Unitree G1 humanoid and replay it in MuJoCo.
 
-This is the real (non-scripted) counterpart to `hardcoded_kick.py`. It reads
-the per-frame HMMR 3D joint estimates shipped with SoccerKicks
+It reads the per-frame HMMR 3D joint estimates shipped with SoccerKicks
 (`data/soccerkicks/12_penalty/annotations/alphapose_hmmr_annotations/`),
 converts them to G1 joint angles via a lightweight per-frame limb-vector
-decomposition (no full IK solver), and drives the same G1 + stationary-ball
-scene used by the scripted demo.
+decomposition (no full IK solver), and drives the G1 + stationary-ball scene.
 
 Retargeting approach (rough, Day-1-milestone quality per plan.md):
   - Build a per-frame pelvis-local frame (down/left/forward) from the hip
@@ -38,6 +36,7 @@ Usage:
 
 import ast
 import json
+import pickle
 import sys
 from pathlib import Path
 
@@ -48,8 +47,18 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENE_PATH = ROOT / "scenes" / "soccer_goal.xml"
 OUTPUT_DIR = ROOT / "outputs"
 CLIP_NAME = "12_penalty"
-ANNOTATIONS_DIR = ROOT / "data" / "soccerkicks" / CLIP_NAME / "annotations" / "alphapose_hmmr_annotations"
 CLIP_FPS = 30000 / 1001  # SoccerKicks source video frame rate
+
+# SoccerKicks stores these 25 HMMR joints in this order. Keeping the mapping
+# here lets every downloaded ``hmmr_output.pkl`` be retargeted directly.
+HMMR_JOINTS = (
+    "Right_heel", "Right_knee", "Right_hip", "Left_hip", "Left_knee",
+    "Left_heel", "Right_wrist", "Right_elbow", "Right_shoulder",
+    "Left_shoulder", "Left_elbow", "Left_wrist", "Neck", "Head_top",
+    "nose", "left_eye", "right_eye", "left_ear", "right_ear",
+    "left_big toe", "right_big toe", "Left_small toe", "Right_small toe",
+    "Left_ankle", "Right_ankle",
+)
 
 ACT = {
     name: i
@@ -107,11 +116,14 @@ def load_frame(path: Path) -> dict[str, np.ndarray]:
     }
 
 
-def load_clip() -> list[dict[str, np.ndarray]]:
-    files = sorted(ANNOTATIONS_DIR.glob("frame_*_joints.json"))
-    if not files:
-        raise FileNotFoundError(f"No annotation frames found under {ANNOTATIONS_DIR}")
-    return [load_frame(f) for f in files]
+def load_clip(clip_name: str = CLIP_NAME) -> list[dict[str, np.ndarray]]:
+    """Load named 3D joints directly from a SoccerKicks HMMR artifact."""
+    path = ROOT / "data" / "soccerkicks" / clip_name / "hmmr_output.pkl"
+    if not path.exists():
+        raise FileNotFoundError(f"No HMMR output found at {path}")
+    with path.open("rb") as handle:
+        joints = pickle.load(handle)["joints"]
+    return [dict(zip(HMMR_JOINTS, frame, strict=True)) for frame in joints]
 
 
 def pelvis_frame(j: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -184,8 +196,8 @@ def retarget_frame(j: dict[str, np.ndarray], j0: dict[str, np.ndarray]) -> np.nd
     ctrl = STAND.copy()
 
     for side, sign in (("Right", -1.0), ("Left", 1.0)):
-        # G1 convention (calibrated against hardcoded_kick.py's hand-tuned
-        # PHASES): positive hip_pitch = leg swings back, negative = forward.
+        # G1 convention: positive hip_pitch = leg swings back, negative =
+        # forward.
         # Our signed_pitch is positive when the thigh swings toward
         # 'forward', so flip sign; sign flips again for the mirrored leg.
         thigh = j[f"{side}_knee"] - j[f"{side}_hip"]
@@ -298,10 +310,10 @@ def smooth_ctrl(ctrl: np.ndarray, median_k: int = 5, avg_k: int = 9) -> np.ndarr
     return out
 
 
-def compute_keyframes(smooth: bool = True) -> tuple[np.ndarray, np.ndarray]:
+def compute_keyframes(clip_name: str = CLIP_NAME, smooth: bool = True) -> tuple[np.ndarray, np.ndarray]:
     """Per-frame retargeted G1 ctrl vectors from the dataset joints, with
     temporal smoothing by default. Shape: times (T,), ctrl (T, 29)."""
-    frames = load_clip()
+    frames = load_clip(clip_name)
     # Reference pose: median joint positions over the first 8 frames rather
     # than the single (noisy) frame 0, so the delta-from-reference angles do
     # not inherit one frame's estimation error as a constant bias.
@@ -316,9 +328,9 @@ def compute_keyframes(smooth: bool = True) -> tuple[np.ndarray, np.ndarray]:
     return keyframe_times, keyframe_ctrl
 
 
-def compute_root_trajectory() -> tuple[np.ndarray, np.ndarray]:
+def compute_root_trajectory(clip_name: str = CLIP_NAME) -> tuple[np.ndarray, np.ndarray]:
     """Return source pelvis motion in the simulator's local (x, y, z) frame."""
-    frames = load_clip()
+    frames = load_clip(clip_name)
     j0 = frames[0]
     hip0 = (j0["Right_hip"] + j0["Left_hip"]) / 2
     _, left0, forward0 = pelvis_frame(j0)
@@ -341,8 +353,8 @@ def _interp(times: list[float], ctrls: list[np.ndarray], t: float) -> np.ndarray
     return ctrls[lo] + frac * (ctrls[hi] - ctrls[lo])
 
 
-# Same fixed root pose as hardcoded_kick.py -- retargeting the pelvis
-# trajectory is explicit Day-2 scope (plan.md: "Fix root motion").
+# The root pose remains fixed by default; source pelvis motion is opt-in
+# because it changes the scoring calibration.
 PELVIS_POS = np.array([0.0, 0.93, 0.79])
 PELVIS_QUAT = np.array([0.70710678, 0.0, 0.0, 0.70710678])
 BALL_POS = np.array([0.12, 1.33, 0.117])
@@ -418,7 +430,13 @@ def simulate(
     n_steps = max(1, int(duration / dt))
 
     renderer = None
-    frames_out = []
+    # A single camera name keeps the historical list-of-frames contract; a
+    # list of names renders every angle in the same rollout and returns a
+    # {camera: frames} dict instead.
+    multi_camera = not isinstance(camera, str)
+    cameras = list(camera) if multi_camera else [camera]
+    frames_by_camera = {name: [] for name in cameras}
+    frames_out = frames_by_camera[cameras[0]]
     if want_video:
         renderer = mujoco.Renderer(model, height=720, width=1280)
         render_every = max(1, int((1.0 / 30.0) / dt))
@@ -480,8 +498,9 @@ def simulate(
             pose_track.append(data.xpos[pose_bodies].copy())
 
         if renderer is not None and step % render_every == 0:
-            renderer.update_scene(data, camera=camera)
-            frames_out.append(renderer.render().copy())
+            for camera_name in cameras:
+                renderer.update_scene(data, camera=camera_name)
+                frames_by_camera[camera_name].append(renderer.render().copy())
 
     ball_end_xyz = data.xpos[ball_body].copy()
     displacement = float(np.linalg.norm(ball_end_xyz[:2] - ball_start_xyz[:2]))
@@ -497,7 +516,7 @@ def simulate(
         "max_ball_y": max_ball_y,
         "scored": crossed_goal_line,
         "crossing_point": crossing_point,
-        "frames": frames_out,
+        "frames": frames_by_camera if multi_camera else frames_out,
         "foot_track": np.array(foot_track) if foot_track else None,
         "pose": None if pose_track is None else {
             "names": [

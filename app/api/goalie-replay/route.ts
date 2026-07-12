@@ -35,7 +35,9 @@ export async function POST(request: Request) {
       },
     );
     const payload = JSON.parse(stdout.trim().split("\n").at(-1) ?? "{}");
-    payload.video = `/api/goalie-replay/video/${id}`;
+    payload.videos = Object.fromEntries(
+      Object.keys(payload.videos ?? {}).map((angle) => [angle, `/api/goalie-replay/video/${id}_${angle}`]),
+    );
     return NextResponse.json(payload);
   } catch (error) {
     const message = error instanceof Error ? error.message : "MuJoCo CPU replay failed";

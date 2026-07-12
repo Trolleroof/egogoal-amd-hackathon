@@ -48,51 +48,41 @@ from aim_kick import TARGETS, cost, strike_time, yaw_pelvis
 # recovery). Residuals at the first and last knot are pinned to 0.
 KNOT_OFFSETS = np.array([-0.60, -0.25, 0.08, 0.50, 0.90])
 
-# Parameter vector layout: [leg residuals(9), brace, tscale, aim_yaw,
-# upper-body phase amplitudes(8)]
+# Parameter vector layout: [leg residuals(9), brace, tscale, aim_yaw].
 N_RES = 9
-UPPER_NAMES = (
-    "waist_yaw", "waist_pitch", "right_shoulder_pitch",
-    "left_shoulder_pitch", "right_shoulder_roll", "left_shoulder_roll",
-    "right_elbow", "left_elbow",
-)
-DIM = N_RES + 3 + len(UPPER_NAMES)
+DIM = N_RES + 3
 
-# Seed mean = aim_kick's hand-authored residual at power=1, tscale=0.7.
+# Start from the retargeted human motion. Any residual must earn its way in
+# through the MuJoCo objective; there is no scripted-kick seed.
 INIT_MEAN = np.array([
-    0.85, -1.10, -1.35,   # hip pitch knots
-    0.90, -0.10, 0.00,    # knee knots
+    0.00, 0.00, 0.00,     # hip pitch knots
+    0.00, 0.00, 0.00,     # knee knots
     0.00, 0.00, 0.00,     # ankle pitch knots
-    0.25,                 # left-knee brace peak
-    0.70,                 # tscale
+    0.00,                 # left-knee brace peak
+    0.85,                 # tscale
     0.00,                 # aim_yaw (overridden per target)
-    1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00,
 ])
 INIT_STD = np.array([
     0.75, 0.75, 0.75,
     0.75, 0.75, 0.75,
     0.35, 0.35, 0.35,
-    0.25,
-    0.15,
-    0.30,
-    0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30,
+    0.25, 0.15, 0.30,
 ])
 STD_FLOOR = np.full(DIM, 0.02)
 EXPLORATION_FRAC = 0.25
 
 LO = np.array([-0.5, -2.5, -2.5, -0.5, -1.5, -1.0, -0.8, -0.8, -0.8,
-               0.0, 0.45, -1.0,
-               -0.5, -0.5, -0.5, -0.5, -0.5, -0.5, -0.5, -0.5])
+               0.0, 0.45, -1.0])
 HI = np.array([2.0, 1.0, 0.5, 2.0, 1.5, 1.0, 0.8, 0.8, 0.8,
-               0.8, 1.0, 1.0,
-               1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5])
+               0.8, 1.0, 1.0])
 
 REG_WEIGHT = 0.02  # stay-close-to-the-human penalty on residual magnitude
 LEG_SPEED_SCALE = 1.10
 VELOCITY_BONUS = 0.02
 UPPER_PRIOR_WEIGHT = 0.03
 
-# Small phase-locked counterbalance; CEM still searches only the leg residual.
+# Kept for compatibility with old saved trajectories. New CEM runs leave the
+# observed upper body untouched and optimize only the contact-critical legs.
 UPPER_STYLE = {
     "waist_yaw": np.array([0.0, -0.06, 0.14, 0.09, 0.0]),
     "waist_pitch": np.array([0.0, -0.06, -0.10, -0.04, 0.0]),
@@ -156,8 +146,6 @@ def apply_theta(times: np.ndarray, ctrl: np.ndarray, t_strike: float,
     out[:, ACT["right_knee"]] = np.clip(out[:, ACT["right_knee"]], 0.0, 2.85)
     out[:, ACT["right_ankle_pitch"]] = np.clip(out[:, ACT["right_ankle_pitch"]], -0.87, 0.52)
     out[:, ACT["left_knee"]] = np.clip(out[:, ACT["left_knee"]], 0.0, 2.85)
-    out = apply_upper_body_style(times, out, t_strike,
-                                 theta[N_RES + 3:])
     return times * tscale, apply_final_recovery(times, out, t_strike)
 
 
@@ -210,8 +198,7 @@ def evaluate(theta: np.ndarray) -> dict:
     # 4s of ball roll is enough to know whether a kick with goal-line pace
     # reaches y=10.5; slower kicks are hopeless anyway.
     result = simulate(t2, c2, pelvis_pos=pos, pelvis_quat=quat, roll_time=4.0)
-    reg = (REG_WEIGHT * float(np.sum(theta[:N_RES] ** 2))
-           + UPPER_PRIOR_WEIGHT * float(np.sum((theta[N_RES + 3:] - 1.0) ** 2)))
+    reg = REG_WEIGHT * float(np.sum(theta[:N_RES + 1] ** 2))
     return {
         "cost": (cost(result, _BASE["target_x"])
                   - VELOCITY_BONUS * result["max_ball_speed"] + reg),
@@ -283,21 +270,25 @@ def main() -> None:
     ap.add_argument("--targets", nargs="*", default=list(TARGETS))
     ap.add_argument("--video", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--clip", default="12_penalty")
+    ap.add_argument("--output-name")
     ap.add_argument("--smoke", action="store_true",
                     help="1 generation, pop 4: fast pipeline sanity check")
     args = ap.parse_args()
     if args.smoke:
         args.pop, args.gens = 4, 1
 
-    times, ctrl = compute_keyframes()
+    times, ctrl = compute_keyframes(args.clip)
     t_strike = strike_time(times, ctrl)
     print(f"strike at t={t_strike:.2f}s of {times[-1]:.2f}s clip; "
           f"{args.workers} workers, pop={args.pop}, gens={args.gens}")
 
     rng = np.random.default_rng(args.seed)
-    summary = {}
+    summary = (json.loads((OUTPUT_DIR / "cem_summary.json").read_text())
+               if (OUTPUT_DIR / "cem_summary.json").exists() else {})
     OUTPUT_DIR.mkdir(exist_ok=True)
     for name in args.targets:
+        output_name = args.output_name or name
         target_x = TARGETS[name]
         print(f"\n=== CEM target '{name}' (crossing x ~ {target_x:+.1f}) ===")
         theta, ev = cem_search(name, target_x, times, ctrl, t_strike,
@@ -307,12 +298,12 @@ def main() -> None:
         pos, quat = yaw_pelvis(theta[11], ev["offset"])
         final = simulate(t2, c2, pelvis_pos=pos, pelvis_quat=quat,
                          want_video=args.video)
-        np.save(OUTPUT_DIR / f"cem_{name}_ctrl.npy", c2)
-        np.save(OUTPUT_DIR / f"cem_{name}_times.npy", t2)
-        np.save(OUTPUT_DIR / f"cem_{name}_root.npy", np.r_[pos, quat])
+        np.save(OUTPUT_DIR / f"cem_{output_name}_ctrl.npy", c2)
+        np.save(OUTPUT_DIR / f"cem_{output_name}_times.npy", t2)
+        np.save(OUTPUT_DIR / f"cem_{output_name}_root.npy", np.r_[pos, quat])
         if args.video and final["frames"]:
             write_video(final["frames"], OUTPUT_DIR / f"cem_{name}.mp4")
-        summary[name] = {
+        summary[output_name] = {
             "target_x": target_x,
             "theta": theta.tolist(),
             "cost": ev["cost"],

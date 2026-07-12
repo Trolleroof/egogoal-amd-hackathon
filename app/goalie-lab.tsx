@@ -2,10 +2,18 @@
 
 import { useState } from "react";
 
+const ANGLE_LABELS: Record<string, string> = {
+  overview: "OVERVIEW",
+  kick: "KICK CAM",
+  goal: "BEHIND GOAL",
+  side: "TOUCHLINE",
+  ball: "BALL TRACK",
+};
+
 type Replay = {
   goalie_x: number;
   policy: "learned" | "cpu_search";
-  video: string;
+  videos: Record<string, string>;
   selected: {
     shot: string;
     lane_x: number;
@@ -23,7 +31,10 @@ export default function GoalieLab() {
   const [goalieX, setGoalieX] = useState(0);
   const [running, setRunning] = useState(false);
   const [replay, setReplay] = useState<Replay | null>(null);
+  const [angle, setAngle] = useState("side");
   const [error, setError] = useState("");
+
+  const activeVideo = replay ? replay.videos[angle] ?? Object.values(replay.videos)[0] : null;
 
   const placeKeeper = (x: number) => {
     setGoalieX(x);
@@ -42,6 +53,7 @@ export default function GoalieLab() {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "CPU replay failed");
+      setAngle(Object.keys(payload.videos ?? {})[0] ?? "side");
       setReplay(payload);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "CPU replay failed");
@@ -66,9 +78,25 @@ export default function GoalieLab() {
 
         <div className="goalie-stage" aria-label="MuJoCo replay video of the penalty kick against your keeper placement">
           <div className="goalie-stage-top"><span>GOAL MOUTH / 3.66 M</span><span>{replay ? "MUJOCO RENDER" : running ? "SIMULATING…" : "PLACE THE KEEPER"}</span></div>
+          {replay ? (
+            <div className="angle-tabs" role="tablist" aria-label="Camera angle">
+              {Object.keys(replay.videos).map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={angle === name}
+                  className={`angle-tab ${angle === name ? "active" : ""}`}
+                  onClick={() => setAngle(name)}
+                >
+                  {ANGLE_LABELS[name] ?? name.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="replay-screen">
             {replay ? (
-              <video key={replay.video} src={replay.video} autoPlay muted controls playsInline loop />
+              <video key={activeVideo} src={activeVideo ?? undefined} autoPlay muted controls playsInline loop />
             ) : (
               <div className="replay-idle">
                 {running ? (
