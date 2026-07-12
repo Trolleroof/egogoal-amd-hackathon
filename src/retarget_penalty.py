@@ -275,12 +275,43 @@ SCORING_TRAJ_PATH = OUTPUT_DIR / "scoring_penalty_ctrl.npy"
 SCORING_TIMES_PATH = OUTPUT_DIR / "scoring_penalty_times.npy"
 
 
-def compute_keyframes() -> tuple[np.ndarray, np.ndarray]:
-    """Raw per-frame retargeted G1 ctrl vectors, straight from the dataset
-    joints (no smoothing/refinement). Shape: times (T,), ctrl (T, 29)."""
+def smooth_ctrl(ctrl: np.ndarray, median_k: int = 5, avg_k: int = 9) -> np.ndarray:
+    """Temporal cleanup of per-frame retargeted angles.
+
+    Monocular HMMR estimates jitter 20-40 deg frame-to-frame on some joints;
+    played back raw, the position actuators chase that noise and the motion
+    reads as glitchy. A short median filter kills single-frame spikes, then a
+    moving average removes the residual high-frequency chatter while keeping
+    the ~0.5 s swing itself intact.
+    """
+    T = len(ctrl)
+    half = median_k // 2
+    med = np.empty_like(ctrl)
+    for t in range(T):
+        med[t] = np.median(ctrl[max(0, t - half):min(T, t + half + 1)], axis=0)
+    pad = avg_k // 2
+    padded = np.pad(med, ((pad, pad), (0, 0)), mode="edge")
+    kernel = np.ones(avg_k) / avg_k
+    out = np.empty_like(ctrl)
+    for c in range(ctrl.shape[1]):
+        out[:, c] = np.convolve(padded[:, c], kernel, mode="valid")
+    return out
+
+
+def compute_keyframes(smooth: bool = True) -> tuple[np.ndarray, np.ndarray]:
+    """Per-frame retargeted G1 ctrl vectors from the dataset joints, with
+    temporal smoothing by default. Shape: times (T,), ctrl (T, 29)."""
     frames = load_clip()
-    j0 = frames[0]
+    # Reference pose: median joint positions over the first 8 frames rather
+    # than the single (noisy) frame 0, so the delta-from-reference angles do
+    # not inherit one frame's estimation error as a constant bias.
+    j0 = {
+        name: np.median([f[name] for f in frames[:8]], axis=0)
+        for name in frames[0]
+    }
     keyframe_ctrl = np.stack([retarget_frame(j, j0) for j in frames])
+    if smooth:
+        keyframe_ctrl = smooth_ctrl(keyframe_ctrl)
     keyframe_times = np.array([i / CLIP_FPS for i in range(len(frames))])
     return keyframe_times, keyframe_ctrl
 
@@ -323,6 +354,10 @@ GOAL_X_HALF_WIDTH = 1.83
 GOAL_HEIGHT = 1.22
 BALL_RADIUS = 0.117
 
+# The scene XML never changes within a process, so load the model once and
+# reuse it across simulate() calls (MjData carries all mutable state).
+_MODEL_CACHE = None
+
 
 def simulate(
     keyframe_times: np.ndarray,
@@ -334,6 +369,7 @@ def simulate(
     want_video: bool = False,
     camera: str = "kick_cam",
     root_trajectory: tuple[np.ndarray, np.ndarray] | None = None,
+    record_foot: bool = False,
 ) -> dict:
     """Replay a keyframe ctrl trajectory in the real MuJoCo scene and report
     what actually happened to the ball -- this is the single source of truth
@@ -344,7 +380,10 @@ def simulate(
     line, so a soft kick needs several seconds of simulated flight/roll to
     either reach the goal or clearly fall short.
     """
-    model = mujoco.MjModel.from_xml_path(str(SCENE_PATH))
+    global _MODEL_CACHE
+    if _MODEL_CACHE is None:
+        _MODEL_CACHE = mujoco.MjModel.from_xml_path(str(SCENE_PATH))
+    model = _MODEL_CACHE
     data = mujoco.MjData(model)
 
     mujoco.mj_resetDataKeyframe(model, data, 0)
@@ -376,6 +415,7 @@ def simulate(
 
     max_ball_speed = 0.0
     min_foot_ball_dist = float("inf")
+    foot_track = [] if record_foot else None
     ball_start_xyz = data.xpos[ball_body].copy()
     prev_ball_y = ball_start_xyz[1]
     crossed_goal_line = False
@@ -397,6 +437,8 @@ def simulate(
         data.qvel[:6] = 0.0
         mujoco.mj_step(model, data)
 
+        if foot_track is not None:
+            foot_track.append((t, *data.xpos[right_foot_body]))
         foot_ball_dist = float(np.linalg.norm(data.xpos[right_foot_body] - data.xpos[ball_body]))
         min_foot_ball_dist = min(min_foot_ball_dist, foot_ball_dist)
         max_ball_speed = max(max_ball_speed, float(np.linalg.norm(data.qvel[ball_qvel:ball_qvel + 3])))
@@ -433,6 +475,7 @@ def simulate(
         "scored": crossed_goal_line,
         "crossing_point": crossing_point,
         "frames": frames_out,
+        "foot_track": np.array(foot_track) if foot_track else None,
     }
 
 

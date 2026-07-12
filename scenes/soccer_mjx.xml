@@ -1,0 +1,27 @@
+<!-- MJX (GPU) variant of soccer_goal.xml: the official MJX-ready G1 model
+     plus the ball. Goal geoms are omitted on purpose -- goal-line crossing is
+     computed analytically from the ball trajectory, so the posts would only
+     add contacts the batched solver has to pay for. The CPU scene
+     (soccer_goal.xml) remains the source of truth for final verification. -->
+<mujoco model="soccer_mjx_scene">
+  <include file="../models/unitree_g1/scene_mjx.xml"/>
+
+  <worldbody>
+    <body name="ball" pos="0 -4 0.35">
+      <freejoint name="ball_free"/>
+      <geom name="ball_geom" type="sphere" size="0.117" mass="0.45"
+            contype="0" conaffinity="0" rgba="1 1 1 1"/>
+    </body>
+  </worldbody>
+
+  <contact>
+    <pair name="ball_floor" geom1="ball_geom" geom2="floor"
+          condim="3" friction="0.7 0.7" solref="0.01 1"/>
+    <pair name="ball_rfoot1" geom1="ball_geom" geom2="right_foot1_collision" condim="3"/>
+    <pair name="ball_rfoot2" geom1="ball_geom" geom2="right_foot2_collision" condim="3"/>
+    <pair name="ball_rfoot3" geom1="ball_geom" geom2="right_foot3_collision" condim="3"/>
+    <pair name="ball_lfoot1" geom1="ball_geom" geom2="left_foot1_collision" condim="3"/>
+    <pair name="ball_lfoot2" geom1="ball_geom" geom2="left_foot2_collision" condim="3"/>
+    <pair name="ball_lfoot3" geom1="ball_geom" geom2="left_foot3_collision" condim="3"/>
+  </contact>
+</mujoco>
