@@ -1,0 +1,10 @@
+.git
+.next
+.uv-cache
+.venv
+node_modules
+__pycache__
+*.pyc
+.DS_Store
+npm-debug.log*
+outputs/*.pt

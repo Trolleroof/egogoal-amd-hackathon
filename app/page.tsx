@@ -36,12 +36,9 @@ export default function Home() {
           <p className="lede">We started with a simple question: can one recorded penalty kick become one believable robot skill? MESSI takes that clip, retargets it to G1, and checks the result in MuJoCo before claiming anything more.</p>
           <div className="hero-actions"><Link className="button button-lab" href="/lab">Experiment in the Goalie Lab <span>→</span></Link><a className="text-link" href="#evidence">Watch the replay <span>↓</span></a></div>
         </div>
-        <div className="hero-visual" aria-label="Stylized soccer pitch showing a G1 robot and scoring trajectory">
-          <div className="field-lines"><div className="center-circle" /><div className="goal-box" /></div>
-          <div className="path path-one" /><div className="path path-two" /><div className="ball" />
-          <div className="robot"><div className="robot-head" /><div className="robot-body" /><div className="robot-arm left" /><div className="robot-arm right" /><div className="robot-leg left" /><div className="robot-leg right" /></div>
-          <div className="visual-label label-top">G1 / 29 DOF</div><div className="visual-label label-bottom">TARGET: GOAL LINE</div>
-          <div className="stamp">MI300X<br /><small>ROCm</small></div>
+        <div className="hero-visual">
+          <img src="/soccer-scene.png" alt="MuJoCo soccer pitch with the Unitree G1 robot lined up at the goal" />
+          <div className="cover-label">MUJOCO / G1 <span>SOCCERKICKS / MI300X</span></div>
         </div>
       </section>
 
