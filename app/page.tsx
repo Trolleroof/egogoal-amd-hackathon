@@ -1,3 +1,5 @@
+import GoalieLab from "./goalie-lab";
+
 const capabilities = [
   ["01", "Read the motion", "Uses SoccerKicks 3D pose outputs from a recorded penalty kick. No pose-estimation claim: the project parses the dataset's supplied annotations."],
   ["02", "Retarget to G1", "Maps the reference motion into a Unitree G1 joint-control trajectory, preserving the signature swing, arm movement, and trunk rotation."],
@@ -10,7 +12,7 @@ export default function Home() {
     <main>
       <nav className="nav shell" aria-label="Primary navigation">
         <a className="wordmark" href="#top">MESSI<span>.</span></a>
-        <div className="nav-links"><a href="#research">Research</a><a href="#capabilities">Capabilities</a><a href="#roadmap">Roadmap</a></div>
+        <div className="nav-links"><a href="#research">Research</a><a href="#capabilities">Capabilities</a><a href="#goalie-lab">Goalie Lab</a></div>
         <a className="nav-badge" href="#evidence">G1 Penalty Kick <b>MI300X</b></a>
       </nav>
 
@@ -42,7 +44,9 @@ export default function Home() {
 
       <section className="evidence shell" id="evidence"><div className="section-kicker">03 / EVIDENCE</div><div className="evidence-layout"><div><h2>See the retargeted<br />kick <em>run.</em></h2><p>The current replay shows the SoccerKicks-derived control trajectory on the G1 model. It is a real execution artifact from the pipeline, not a concept render or storyboard.</p><ul><li>Source: SoccerKicks penalty motion</li><li>Robot: Unitree G1 in MuJoCo</li><li>Refinement: PyTorch / ROCm-ready</li></ul></div><div className="video-wrap"><video controls muted playsInline preload="metadata" poster="/soccer-scene.png"><source src="/refined-penalty.mp4" type="video/mp4" />Your browser does not support video playback.</video><div className="video-caption"><span>REPLAY / REFINED TRAJECTORY</span><span>00:00</span></div></div></div></section>
 
-      <section className="roadmap shell" id="roadmap"><p className="section-kicker">04 / NEXT STEPS</p><div className="roadmap-grid"><h2>What comes<br /><em>next.</em></h2><div><p>The main job is still the same: get one penalty kick to score reliably in physics. Everything here is a follow-on once that result is solid.</p><div className="future-tags"><span>More reference clips</span><span>Multi-target aiming</span><span>Static goalkeeper</span><span>Residual policy</span><span>Sim-to-real research</span></div></div></div></section>
+      <GoalieLab />
+
+      <section className="roadmap shell" id="roadmap"><p className="section-kicker">05 / NEXT STEPS</p><div className="roadmap-grid"><h2>What comes<br /><em>next.</em></h2><div><p>The main job is still the same: get one penalty kick to score reliably in physics. Everything here is a follow-on once that result is solid.</p><div className="future-tags"><span>More reference clips</span><span>Continuous aim tuning</span><span>Moving goalkeeper</span><span>Residual policy</span><span>Sim-to-real research</span></div></div></div></section>
 
       <footer><div className="shell footer-inner"><a className="wordmark" href="#top">MESSI<span>.</span></a><p>Motion Estimation for Soccer Skill Imitation<br />SoccerKicks to G1 in MuJoCo</p><a href="#top">Back to top ↑</a></div></footer>
     </main>

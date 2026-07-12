@@ -353,6 +353,7 @@ GOAL_Y = 10.5
 GOAL_X_HALF_WIDTH = 1.83
 GOAL_HEIGHT = 1.22
 BALL_RADIUS = 0.117
+GOALIE_X_LIMIT = GOAL_X_HALF_WIDTH - 0.25
 
 # The scene XML never changes within a process, so load the model once and
 # reuse it across simulate() calls (MjData carries all mutable state).
@@ -370,6 +371,8 @@ def simulate(
     camera: str = "kick_cam",
     root_trajectory: tuple[np.ndarray, np.ndarray] | None = None,
     record_foot: bool = False,
+    record_pose: bool = False,
+    goalie_x: float | None = None,
 ) -> dict:
     """Replay a keyframe ctrl trajectory in the real MuJoCo scene and report
     what actually happened to the ball -- this is the single source of truth
@@ -385,6 +388,13 @@ def simulate(
         _MODEL_CACHE = mujoco.MjModel.from_xml_path(str(SCENE_PATH))
     model = _MODEL_CACHE
     data = mujoco.MjData(model)
+
+    goalie_body = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "goalie")
+    # The model is cached between rollouts, so always restore the keeper's
+    # default before applying an interactive placement.
+    model.body_pos[goalie_body, 0] = 0.0 if goalie_x is None else float(
+        np.clip(goalie_x, -GOALIE_X_LIMIT, GOALIE_X_LIMIT)
+    )
 
     mujoco.mj_resetDataKeyframe(model, data, 0)
     data.qpos[:3] = pelvis_pos
@@ -412,6 +422,16 @@ def simulate(
     if want_video:
         renderer = mujoco.Renderer(model, height=720, width=1280)
         render_every = max(1, int((1.0 / 30.0) / dt))
+
+    pose_bodies = None
+    pose_track = None
+    if record_pose:
+        # Every body except the world root; the client draws each body's link
+        # to its parent, so the browser skeleton follows the model, not a
+        # hand-maintained bone list.
+        pose_bodies = list(range(1, model.nbody))
+        pose_track = []
+        pose_every = max(1, int((1.0 / 30.0) / model.opt.timestep))
 
     max_ball_speed = 0.0
     min_foot_ball_dist = float("inf")
@@ -456,6 +476,9 @@ def simulate(
         prev_ball_y = float(ball_xyz[1])
         prev_ball_xyz = ball_xyz.copy()
 
+        if pose_track is not None and step % pose_every == 0:
+            pose_track.append(data.xpos[pose_bodies].copy())
+
         if renderer is not None and step % render_every == 0:
             renderer.update_scene(data, camera=camera)
             frames_out.append(renderer.render().copy())
@@ -476,18 +499,37 @@ def simulate(
         "crossing_point": crossing_point,
         "frames": frames_out,
         "foot_track": np.array(foot_track) if foot_track else None,
+        "pose": None if pose_track is None else {
+            "names": [
+                mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b) or f"body_{b}"
+                for b in pose_bodies
+            ],
+            # Parent expressed as an index into the trimmed body list (-1 = world).
+            "parents": [int(model.body_parentid[b]) - 1 for b in pose_bodies],
+            "frames": np.array(pose_track),
+            "fps": 30.0,
+        },
     }
 
 
 def write_video(frames_out: list[np.ndarray], out_path: Path) -> None:
+    import subprocess
+    import tempfile
+
     import cv2
 
     OUTPUT_DIR.mkdir(exist_ok=True)
     h, w = frames_out[0].shape[:2]
-    writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (w, h))
-    for frame in frames_out:
-        writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
-    writer.release()
+    with tempfile.TemporaryDirectory() as directory:
+        intermediate = Path(directory) / "replay.mp4"
+        writer = cv2.VideoWriter(str(intermediate), cv2.VideoWriter_fourcc(*"mp4v"), 30, (w, h))
+        for frame in frames_out:
+            writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+        writer.release()
+        subprocess.run([
+            "ffmpeg", "-y", "-loglevel", "error", "-i", str(intermediate),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out_path),
+        ], check=True)
     print(f"video={out_path}")
 
 

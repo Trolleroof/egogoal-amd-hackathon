@@ -108,3 +108,40 @@ This framing keeps the project honest, achievable, and strongly aligned with wha
 
 We are optimizing for a **polished, visual, AMD-forward demo** rather than an overly ambitious full policy.
 
+Track 3: Unicorn (Open Innovation)
+What you are building
+An original AI application that uses AMD compute resources. There is no fixed task, we are
+looking for the most innovative, technically impressive, and practically useful projects.
+What to submit
+Item Required
+GitHub repository URL Yes
+Demo video Yes
+Slide deck Yes
+Live demo / hosted URL Optional but recommended
+Note: automated pre-screening only inspects the GitHub repository, slide deck (PDF), and live
+demo/hosted URL — it does not process the demo video.
+No Docker image is required for Track 3.
+Judging
+Submissions are pre-screened automatically for AMD resource usage and originality, then
+reviewed by human judges. AMD compute usage is a requirement: projects that do not
+demonstrate it will be disqualified.
+
+General rules (all tracks)
+- Your container must start and be ready within 60 seconds
+- Response time per request must be under 30 seconds
+- All responses must be in English
+- Do not hardcode or cache answers to specific inputs — evaluation uses unseen variants
+
+Shell
+- Container images must be publicly pullable at submission time
+Image architecture requirement
+The judging VM runs linux/amd64. Your image must include a linux/amd64 manifest or it
+will fail to pull and score zero.
+If you build on Apple Silicon (M1/M2/M3), add --platform linux/amd64 to your build
+command:
+
+docker buildx build --platform linux/amd64 --tag your-image:latest --push .
+
+Standard linux/amd64 builds (e.g. built on Intel/AMD or GitHub Actions) are fine without any
+changes.
+For Track 3, you need to demonstrate AMD compute usage by using the AMD hackathon Jupyter Notebook at notebooks.amd.com/hackathon or the Fireworks API. Make sure to include this usage in your GitHub repo and demo, as projects that don't will be disqualified. If you need more guidance, check out the full participant guide here: 
