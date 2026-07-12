@@ -343,9 +343,9 @@ def _interp(times: list[float], ctrls: list[np.ndarray], t: float) -> np.ndarray
 
 # Same fixed root pose as hardcoded_kick.py -- retargeting the pelvis
 # trajectory is explicit Day-2 scope (plan.md: "Fix root motion").
-PELVIS_POS = np.array([0.0, -3.0, 0.79])
+PELVIS_POS = np.array([0.0, 0.93, 0.79])
 PELVIS_QUAT = np.array([0.70710678, 0.0, 0.0, 0.70710678])
-BALL_POS = np.array([0.12, -2.60, 0.117])
+BALL_POS = np.array([0.12, 1.33, 0.117])
 
 # Goal geometry, from scenes/soccer_goal.xml: body "goal" at world (0, 10.5, 0),
 # posts at local x=+-1.83, crossbar at local z=1.22.

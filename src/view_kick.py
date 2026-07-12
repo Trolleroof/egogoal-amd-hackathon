@@ -22,9 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENE_PATH = ROOT / "scenes" / "soccer_goal.xml"
 OUTPUT_DIR = ROOT / "outputs"
 
-PELVIS_POS = np.array([0.0, -3.0, 0.79])
+PELVIS_POS = np.array([0.0, 0.93, 0.79])
 PELVIS_QUAT = np.array([0.70710678, 0.0, 0.0, 0.70710678])
-BALL_POS = np.array([0.12, -2.60, 0.117])
+BALL_POS = np.array([0.12, 1.33, 0.117])
 ROLL_TIME = 4.0  # seconds to keep simulating after the motion ends
 
 

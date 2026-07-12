@@ -92,9 +92,9 @@ PHASES = [
 
 # G1 rotated 90deg about +z so its local +x ("forward") points along world +y,
 # toward the goal at y=10.5.
-PELVIS_POS = np.array([0.0, -3.0, 0.79])
+PELVIS_POS = np.array([0.0, 0.93, 0.79])
 PELVIS_QUAT = np.array([0.70710678, 0.0, 0.0, 0.70710678])
-BALL_POS = np.array([0.12, -2.60, 0.117])
+BALL_POS = np.array([0.12, 1.33, 0.117])
 
 
 def build_ctrl_schedule(dt: float) -> list[np.ndarray]:

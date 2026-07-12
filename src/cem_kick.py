@@ -38,7 +38,7 @@ import os
 import numpy as np
 
 from retarget_penalty import (
-    ACT, BALL_POS, OUTPUT_DIR, PELVIS_POS, compute_keyframes, simulate,
+    ACT, BALL_POS, OUTPUT_DIR, PELVIS_POS, STAND, compute_keyframes, simulate,
     write_video,
 )
 from aim_kick import TARGETS, cost, strike_time, yaw_pelvis
@@ -78,17 +78,19 @@ HI = np.array([2.0, 1.0, 0.5, 2.0, 1.5, 1.0, 0.8, 0.8, 0.8,
                0.8, 1.0, 1.0])
 
 REG_WEIGHT = 0.02  # stay-close-to-the-human penalty on residual magnitude
+LEG_SPEED_SCALE = 1.10
+VELOCITY_BONUS = 0.02
 
 # Small phase-locked counterbalance; CEM still searches only the leg residual.
 UPPER_STYLE = {
-    "waist_yaw": np.array([0.0, -0.10, 0.24, 0.16, 0.0]),
-    "waist_pitch": np.array([0.0, -0.10, -0.18, -0.08, 0.0]),
-    "right_shoulder_pitch": np.array([0.0, -0.18, -0.30, -0.16, 0.0]),
-    "left_shoulder_pitch": np.array([0.0, 0.22, 0.36, 0.18, 0.0]),
-    "right_shoulder_roll": np.array([0.0, 0.12, 0.20, 0.08, 0.0]),
-    "left_shoulder_roll": np.array([0.0, -0.12, -0.20, -0.08, 0.0]),
-    "right_elbow": np.array([0.0, 0.12, 0.24, 0.10, 0.0]),
-    "left_elbow": np.array([0.0, 0.10, 0.20, 0.08, 0.0]),
+    "waist_yaw": np.array([0.0, -0.06, 0.14, 0.09, 0.0]),
+    "waist_pitch": np.array([0.0, -0.06, -0.10, -0.04, 0.0]),
+    "right_shoulder_pitch": np.array([0.0, -0.10, -0.16, -0.08, 0.0]),
+    "left_shoulder_pitch": np.array([0.0, 0.12, 0.20, 0.10, 0.0]),
+    "right_shoulder_roll": np.array([0.0, 0.06, 0.10, 0.04, 0.0]),
+    "left_shoulder_roll": np.array([0.0, -0.06, -0.10, -0.04, 0.0]),
+    "right_elbow": np.array([0.0, 0.06, 0.12, 0.05, 0.0]),
+    "left_elbow": np.array([0.0, 0.05, 0.10, 0.04, 0.0]),
 }
 
 
@@ -99,6 +101,12 @@ def apply_upper_body_style(times: np.ndarray, ctrl: np.ndarray,
     out = ctrl.copy()
     for name, residual in UPPER_STYLE.items():
         out[:, ACT[name]] += np.interp(times, knots, residual)
+    # Return the upper body to the neutral pose after follow-through instead
+    # of leaving the last noisy video frame as the final stance.
+    fade = np.clip((times - (t_strike + 0.50)) / 0.40, 0.0, 1.0)
+    for name in UPPER_STYLE:
+        idx = ACT[name]
+        out[:, idx] = (1.0 - fade) * out[:, idx] + fade * STAND[idx]
     return out
 
 
@@ -115,9 +123,9 @@ def apply_theta(times: np.ndarray, ctrl: np.ndarray, t_strike: float,
     tscale = theta[10]
 
     out = ctrl.copy()
-    out[:, ACT["right_hip_pitch"]] += np.interp(times, knots, hip_res)
-    out[:, ACT["right_knee"]] += np.interp(times, knots, knee_res)
-    out[:, ACT["right_ankle_pitch"]] += np.interp(times, knots, ankle_res)
+    out[:, ACT["right_hip_pitch"]] += LEG_SPEED_SCALE * np.interp(times, knots, hip_res)
+    out[:, ACT["right_knee"]] += LEG_SPEED_SCALE * np.interp(times, knots, knee_res)
+    out[:, ACT["right_ankle_pitch"]] += LEG_SPEED_SCALE * np.interp(times, knots, ankle_res)
     out[:, ACT["left_knee"]] += np.interp(
         times, knots, np.array([0.0, 0.6, 1.0, 0.4, 0.0]) * brace)
     # Keep commands inside physical joint range so amplitude isn't silently
@@ -180,7 +188,8 @@ def evaluate(theta: np.ndarray) -> dict:
     result = simulate(t2, c2, pelvis_pos=pos, pelvis_quat=quat, roll_time=4.0)
     reg = REG_WEIGHT * float(np.sum(theta[:N_RES] ** 2))
     return {
-        "cost": cost(result, _BASE["target_x"]) + reg,
+        "cost": (cost(result, _BASE["target_x"])
+                  - VELOCITY_BONUS * result["max_ball_speed"] + reg),
         "scored": result["scored"],
         "crossing_point": result["crossing_point"],
         "max_ball_speed": result["max_ball_speed"],
