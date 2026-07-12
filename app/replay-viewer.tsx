@@ -10,7 +10,7 @@ const angles = [
 ] as const;
 
 export default function ReplayViewer() {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(1);
   const [, label, src] = angles[active];
 
   return (

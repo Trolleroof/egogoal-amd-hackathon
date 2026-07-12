@@ -93,6 +93,7 @@ UPPER_STYLE = {
     "right_elbow": np.array([0.0, 0.06, 0.12, 0.05, 0.0]),
     "left_elbow": np.array([0.0, 0.05, 0.10, 0.04, 0.0]),
 }
+UPPER_NAMES = tuple(UPPER_STYLE)
 
 
 def apply_upper_body_style(times: np.ndarray, ctrl: np.ndarray,

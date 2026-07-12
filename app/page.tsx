@@ -25,7 +25,7 @@ export default function Home() {
     <main>
       <nav className="nav shell" aria-label="Primary navigation">
         <a className="wordmark" href="#top">MESSI<span>.</span></a>
-        <div className="nav-links"><a href="#research">Research</a><a href="#method">Method</a><a href="#vision">Vision</a><Link href="/lab">Goalie Lab</Link></div>
+        <div className="nav-links"><a href="#research">Research</a><a href="#method">Method</a><a href="#vision">Vision</a><Link className="nav-lab-link" href="/lab">Try Goalie Lab →</Link></div>
         <a className="nav-badge" href="#evidence">G1 Penalty Kick <b>MI300X</b></a>
       </nav>
 
@@ -34,7 +34,7 @@ export default function Home() {
           <p className="eyebrow"><i />Embodied motion research / 2026</p>
           <h1>Teach a humanoid<br />to <em>find the net.</em></h1>
           <p className="lede">We started with a simple question: can one recorded penalty kick become one believable robot skill? MESSI takes that clip, retargets it to G1, and checks the result in MuJoCo before claiming anything more.</p>
-          <div className="hero-actions"><a className="button button-dark" href="#evidence">Watch the replay <span>↓</span></a><a className="text-link" href="#research">Read the research <span>↘</span></a></div>
+          <div className="hero-actions"><Link className="button button-lab" href="/lab">Experiment in the Goalie Lab <span>→</span></Link><a className="text-link" href="#evidence">Watch the replay <span>↓</span></a></div>
         </div>
         <div className="hero-visual" aria-label="Stylized soccer pitch showing a G1 robot and scoring trajectory">
           <div className="field-lines"><div className="center-circle" /><div className="goal-box" /></div>
@@ -60,13 +60,13 @@ export default function Home() {
 
       <section className="capability-section" id="capabilities"><div className="shell"><div className="section-heading"><p className="section-kicker">03 / PIPELINE</p><h2>From source clip<br /><em>to replay.</em></h2></div><div className="capability-list">{capabilities.map(([number, title, detail]) => <article className="capability" key={number}><span>{number}</span><h3>{title}</h3><p>{detail}</p><b>↗</b></article>)}</div></div></section>
 
-      <section className="amd-section"><div className="shell amd-layout"><div><p className="section-kicker">04 / AMD IN THE LOOP</p><h2>Use acceleration<br />where the search<br /><em>actually is.</em></h2></div><div className="amd-copy"><p>MESSI does not claim GPU pose estimation: SoccerKicks already ships the pose annotations. The AMD workload is the expensive control search—batching power, aim, and timing candidates in PyTorch/ROCm, then replaying the winner in full MuJoCo physics.</p><div className="amd-steps"><span>ANNOTATIONS<br /><b>SUPPLIED</b></span><i>→</i><span>TRAJECTORY SEARCH<br /><b>ROCm / MI300X</b></span><i>→</i><span>FINAL CHECK<br /><b>MUJOCO</b></span></div><small>GPU candidates guide the search. Goal-line crossing remains the acceptance test.</small></div></div></section>
+      <section className="amd-section"><div className="shell amd-layout"><div><p className="section-kicker">04 / AMD IN THE LOOP</p><h2>Use acceleration<br />where the search<br /><em>actually is.</em></h2></div><div className="amd-copy"><p>Before settling on the shipped Lab path, we explored using AI acceleration where the loop is expensive: batching power, aim, timing, and yaw candidates in PyTorch/ROCm, then replaying the best shot in full MuJoCo physics.</p><div className="amd-steps"><span>POSE SOURCE<br /><b>SOCCERKICKS</b></span><i>→</i><span>AI SEARCH<br /><b>ROCm / MI300X</b></span><i>→</i><span>FINAL CHECK<br /><b>MUJOCO</b></span></div><small>SoccerKicks supplies the pose annotations. AI-guided candidates narrow the control search. Goal-line crossing remains the acceptance test.</small></div></div></section>
 
       <section className="evidence shell" id="evidence"><div className="section-kicker">05 / EVIDENCE</div><div className="evidence-layout"><div><h2>See the retargeted<br />kick <em>run.</em></h2><p>Choose any camera to inspect the same latest neutral-recovery replay: G1 starts ready, strikes, then returns upright after the ball is away. It is a real MuJoCo execution artifact, not a concept render or storyboard.</p><ul><li>Source: SoccerKicks penalty motion</li><li>Robot: Unitree G1 in MuJoCo</li><li>Views: overview, contact, goal line, side</li></ul></div><ReplayViewer /></div></section>
 
       <section className="motion-gallery" aria-labelledby="motion-gallery-title">
         <div className="shell">
-          <div className="gallery-heading"><div><p className="section-kicker">05A / MOTION PROOF</p><h2 id="motion-gallery-title">One kick.<br /><em>Five viewpoints.</em></h2></div><p>Same verified rollout, cut into the angles that make contact, flight, and recovery legible.</p></div>
+          <div className="gallery-heading"><div><p className="section-kicker">05A / MOTION PROOF</p><h2 id="motion-gallery-title">One kick.<br /><em>Four viewpoints.</em></h2></div><p>Same verified rollout, cut into the angles that make contact, flight, and recovery legible.</p></div>
           <div className="gallery-grid">
             <figure className="gallery-card gallery-card-wide"><img src="/media/neutral-overview.gif" alt="Overview GIF of G1 beginning upright, taking the penalty kick, and returning to neutral" /><figcaption><span>OVERVIEW</span><b>READY → STRIKE → RESET</b></figcaption></figure>
             <figure className="gallery-card"><img src="/media/neutral-kick.gif" alt="Kick-camera GIF showing G1 foot-to-ball contact and neutral recovery" /><figcaption><span>KICK CAM</span><b>CONTACT ARC</b></figcaption></figure>
@@ -84,8 +84,8 @@ export default function Home() {
             <h2>Place the keeper.<br /><em>Find the lane.</em></h2>
             <p>The Goalie Lab puts you in charge of the defense. Drag the keeper across the goal mouth, then watch a learned policy pick its lane, power, and tempo — verified by a real MuJoCo rollout rendered straight from the simulator.</p>
             <div className="goalie-readout"><span>GOAL MOUTH</span><strong>3.66 m</strong></div>
-            <Link className="run-replay lab-cta" href="/lab">Run your own trials →</Link>
-            <p className="goalie-note">Real MuJoCo physics, compiled to WASM. No install, no queue — it runs on your machine.</p>
+            <Link className="run-replay lab-cta" href="/lab">Open the interactive Goalie Lab →</Link>
+            <p className="goalie-note">Real MuJoCo physics rendered server-side. No install: move the keeper and get a fresh replay back.</p>
           </div>
 
           <div className="goalie-stage" aria-label="Stylized goal mouth with a sweeping keeper and shot line">

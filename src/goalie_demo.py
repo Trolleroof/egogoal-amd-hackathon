@@ -11,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from aim_kick import rotate_root
+from aim_kick import rotate_root, strike_time
+from cem_kick import apply_upper_body_style
 from retarget_penalty import (
     ACT,
     BALL_POS,
@@ -88,6 +89,12 @@ def prepare_motion(times: np.ndarray, ctrl: np.ndarray, power: float,
     """Apply variation, then blend the whole robot back to neutral."""
     scaled_times = times * tempo
     out = apply_power(ctrl, power)
+    # The source-derived arm swing needs a stronger counterbalance to remain
+    # legible in the replay cameras while the leg makes contact.
+    out = apply_upper_body_style(
+        times, out, strike_time(times, out),
+        strengths=np.array((1.2, 1.2, 4.5, 4.5, 5.5, 5.5, 4.0, 4.0)),
+    )
     start = max(float(scaled_times[-1]) - 0.70, float(scaled_times[-1]) * 0.70)
     fade = np.clip((scaled_times - start) / max(float(scaled_times[-1]) - start, 1e-6), 0.0, 1.0)
     return scaled_times, (1.0 - fade[:, None]) * out + fade[:, None] * STAND
