@@ -148,10 +148,58 @@ def yaw_pelvis(aim_yaw: float, offset: np.ndarray) -> tuple[np.ndarray, np.ndarr
     return pos, quat
 
 
+def rotate_root(root: np.ndarray, yaw: float) -> np.ndarray:
+    """Rotate an already-calibrated kick root around the stationary ball."""
+    pos, base_quat = root[:3].copy(), root[3:]
+    c, s = np.cos(yaw), np.sin(yaw)
+    rel = pos[:2] - BALL_POS[:2]
+    pos[:2] = BALL_POS[:2] + (c * rel[0] - s * rel[1],
+                               s * rel[0] + c * rel[1])
+    qz = np.array([np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)])
+    w1, x1, y1, z1 = qz
+    w2, x2, y2, z2 = base_quat
+    quat = np.array([
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ])
+    return np.r_[pos, quat]
+
+
+def aim_cem_left() -> None:
+    """Reuse the proven left swing and search only its root yaw."""
+    times = np.load(OUTPUT_DIR / "cem_left_times.npy")
+    ctrl = np.load(OUTPUT_DIR / "cem_left_ctrl.npy")
+    root = np.load(OUTPUT_DIR / "cem_left_root.npy")
+    summary = {}
+    for name in ("center", "right"):
+        target_x = TARGETS[name]
+        best = None
+        for yaw in np.arange(-0.25, 0.251, 0.005):
+            candidate = rotate_root(root, yaw)
+            result = simulate(times, ctrl, candidate[:3], candidate[3:])
+            candidate_cost = cost(result, target_x)
+            if best is None or candidate_cost < best[0]:
+                best = candidate_cost, yaw, candidate, result
+        _, yaw, winner, result = best
+        assert result["scored"], f"no scoring yaw found for {name}"
+        np.save(OUTPUT_DIR / f"cem_{name}_times.npy", times)
+        np.save(OUTPUT_DIR / f"cem_{name}_ctrl.npy", ctrl)
+        np.save(OUTPUT_DIR / f"cem_{name}_root.npy", winner)
+        summary[name] = {"target_x": target_x, "yaw_from_left": yaw,
+                         "scored": True,
+                         "crossing_point": result["crossing_point"],
+                         "max_ball_speed": result["max_ball_speed"]}
+        print(f"{name}: yaw={yaw:+.3f} crossing={result['crossing_point']}")
+    (OUTPUT_DIR / "cem_summary.json").write_text(json.dumps(summary, indent=2))
+
+
 _OFFSET_CACHE: dict[tuple[float, float], np.ndarray] = {}
 
 
-def rollout(times, ctrl, t_strike, power, tscale, aim_yaw, want_video=False):
+def rollout(times, ctrl, t_strike, power, tscale, aim_yaw, want_video=False,
+            camera="kick_cam"):
     t2, c2 = apply_params(times, ctrl, t_strike, power, tscale)
     key = (round(power, 3), round(tscale, 3))
     if key not in _OFFSET_CACHE:
@@ -159,7 +207,7 @@ def rollout(times, ctrl, t_strike, power, tscale, aim_yaw, want_video=False):
     offset = _OFFSET_CACHE[key]
     pos, quat = yaw_pelvis(aim_yaw, offset)
     return simulate(t2, c2, pelvis_pos=pos, pelvis_quat=quat,
-                    want_video=want_video), t2, c2, offset
+                    want_video=want_video, camera=camera), t2, c2, offset
 
 
 def cost(result: dict, target_x: float) -> float:
@@ -174,7 +222,7 @@ def cost(result: dict, target_x: float) -> float:
 
 
 def search_target(name: str, target_x: float, times, ctrl, t_strike,
-                  want_video: bool) -> dict:
+                  want_video: bool, camera: str) -> dict:
     print(f"\n=== target '{name}' (crossing x ~ {target_x:+.1f}) ===")
     # Coarse grid, then two local refinement passes around the best point.
     best = None
@@ -184,7 +232,8 @@ def search_target(name: str, target_x: float, times, ctrl, t_strike,
             for yw in (-0.25, -0.12, 0.0, 0.12, 0.25)]
     for stage in range(3):
         for power, tscale, yw in grid:
-            result, _, _, _ = rollout(times, ctrl, t_strike, power, tscale, yw)
+            result, _, _, _ = rollout(times, ctrl, t_strike, power, tscale, yw,
+                                      camera=camera)
             c = cost(result, target_x)
             if best is None or c < best[0]:
                 best = (c, power, tscale, yw, result)
@@ -203,7 +252,7 @@ def search_target(name: str, target_x: float, times, ctrl, t_strike,
           f"crossing={result['crossing_point']}")
 
     final, t2, c2, offset = rollout(times, ctrl, t_strike, power, tscale, yw,
-                                    want_video=want_video)
+                                    want_video=want_video, camera=camera)
     np.save(OUTPUT_DIR / f"aim_{name}_ctrl.npy", c2)
     np.save(OUTPUT_DIR / f"aim_{name}_times.npy", t2)
     pos, quat = yaw_pelvis(yw, offset)
@@ -216,7 +265,7 @@ def search_target(name: str, target_x: float, times, ctrl, t_strike,
 
 
 def search_target_scoring(name: str, target_x: float, times, ctrl,
-                          want_video: bool) -> dict:
+                          want_video: bool, camera: str) -> dict:
     """Aim the proven scoring trajectory (video upper body + tuned leg swing)
     by rotating the robot around the ball. Contact is untouched, so this
     converges in a handful of real rollouts."""
@@ -241,7 +290,7 @@ def search_target_scoring(name: str, target_x: float, times, ctrl,
     c, yw, result = best
     pos, quat = yaw_pelvis(yw, np.zeros(3))
     final = simulate(times, ctrl, pelvis_pos=pos, pelvis_quat=quat,
-                     want_video=want_video)
+                     want_video=want_video, camera=camera)
     np.save(OUTPUT_DIR / f"aim_{name}_ctrl.npy", ctrl)
     np.save(OUTPUT_DIR / f"aim_{name}_times.npy", times)
     np.save(OUTPUT_DIR / f"aim_{name}_root.npy", np.r_[pos, quat])
@@ -255,8 +304,12 @@ def search_target_scoring(name: str, target_x: float, times, ctrl,
 
 
 def main() -> None:
+    if "--cem-left" in sys.argv:
+        aim_cem_left()
+        return
     want_video = "--video" in sys.argv
     use_video_base = "--base-video" in sys.argv
+    camera = "overview" if "--overview" in sys.argv else "kick_cam"
 
     summary = {}
     if use_video_base:
@@ -268,7 +321,7 @@ def main() -> None:
         print(f"strike detected at t={t_strike:.2f}s of {times[-1]:.2f}s clip")
         for name, tx in TARGETS.items():
             summary[name] = search_target(name, tx, times, ctrl, t_strike,
-                                          want_video)
+                                          want_video, camera)
     else:
         # Reliable path: aim the GPU-tuned scoring kick (video-retargeted
         # upper body, tuned leg swing) at each target.
@@ -277,7 +330,7 @@ def main() -> None:
         print(f"aiming scoring trajectory ({len(times)} keyframes)")
         for name, tx in TARGETS.items():
             summary[name] = search_target_scoring(name, tx, times, ctrl,
-                                                  want_video)
+                                                  want_video, camera)
 
     OUTPUT_DIR.mkdir(exist_ok=True)
     (OUTPUT_DIR / "aim_summary.json").write_text(json.dumps(summary, indent=2))

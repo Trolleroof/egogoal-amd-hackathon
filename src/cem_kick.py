@@ -62,14 +62,15 @@ INIT_MEAN = np.array([
     0.00,                 # aim_yaw (overridden per target)
 ])
 INIT_STD = np.array([
-    0.30, 0.30, 0.30,
-    0.30, 0.30, 0.20,
-    0.15, 0.15, 0.15,
-    0.10,
-    0.08,
+    0.75, 0.75, 0.75,
+    0.75, 0.75, 0.75,
+    0.35, 0.35, 0.35,
     0.25,
+    0.15,
+    0.30,
 ])
 STD_FLOOR = np.full(DIM, 0.02)
+EXPLORATION_FRAC = 0.25
 
 LO = np.array([-0.5, -2.5, -2.5, -0.5, -1.5, -1.0, -0.8, -0.8, -0.8,
                0.0, 0.45, -1.0])
@@ -77,6 +78,28 @@ HI = np.array([2.0, 1.0, 0.5, 2.0, 1.5, 1.0, 0.8, 0.8, 0.8,
                0.8, 1.0, 1.0])
 
 REG_WEIGHT = 0.02  # stay-close-to-the-human penalty on residual magnitude
+
+# Small phase-locked counterbalance; CEM still searches only the leg residual.
+UPPER_STYLE = {
+    "waist_yaw": np.array([0.0, -0.10, 0.24, 0.16, 0.0]),
+    "waist_pitch": np.array([0.0, -0.10, -0.18, -0.08, 0.0]),
+    "right_shoulder_pitch": np.array([0.0, -0.18, -0.30, -0.16, 0.0]),
+    "left_shoulder_pitch": np.array([0.0, 0.22, 0.36, 0.18, 0.0]),
+    "right_shoulder_roll": np.array([0.0, 0.12, 0.20, 0.08, 0.0]),
+    "left_shoulder_roll": np.array([0.0, -0.12, -0.20, -0.08, 0.0]),
+    "right_elbow": np.array([0.0, 0.12, 0.24, 0.10, 0.0]),
+    "left_elbow": np.array([0.0, 0.10, 0.20, 0.08, 0.0]),
+}
+
+
+def apply_upper_body_style(times: np.ndarray, ctrl: np.ndarray,
+                           t_strike: float) -> np.ndarray:
+    """Add a modest soccer-kick counterbalance to the replayed upper body."""
+    knots = t_strike + KNOT_OFFSETS
+    out = ctrl.copy()
+    for name, residual in UPPER_STYLE.items():
+        out[:, ACT[name]] += np.interp(times, knots, residual)
+    return out
 
 
 def apply_theta(times: np.ndarray, ctrl: np.ndarray, t_strike: float,
@@ -103,7 +126,7 @@ def apply_theta(times: np.ndarray, ctrl: np.ndarray, t_strike: float,
     out[:, ACT["right_knee"]] = np.clip(out[:, ACT["right_knee"]], 0.0, 2.85)
     out[:, ACT["right_ankle_pitch"]] = np.clip(out[:, ACT["right_ankle_pitch"]], -0.87, 0.52)
     out[:, ACT["left_knee"]] = np.clip(out[:, ACT["left_knee"]], 0.0, 2.85)
-    return times * tscale, out
+    return times * tscale, apply_upper_body_style(times, out, t_strike)
 
 
 FAR_BALL = np.array([8.0, -8.0, 0.117])  # out of reach, for calibration
@@ -180,12 +203,30 @@ def cem_search(name: str, target_x: float, times, ctrl, t_strike,
                  initargs=(times, ctrl, t_strike, target_x)) as pool:
         for gen in range(gens):
             thetas = rng.normal(mean, std, size=(pop, DIM))
+            # Keep a quarter of each generation globally exploratory.  The
+            # old narrow Gaussian collapsed after one no-goal generation;
+            # uniform samples keep the real scoring basin discoverable.
+            n_explore = max(1, int(pop * EXPLORATION_FRAC))
+            thetas[-n_explore:] = rng.uniform(LO, HI,
+                                               size=(n_explore, DIM))
+            thetas[-n_explore:, 11] = rng.normal(mean[11], INIT_STD[11],
+                                                 size=n_explore)
             thetas[0] = mean  # always evaluate the current mean
             thetas = np.clip(thetas, LO, HI)
             evals = pool.map(evaluate, thetas)
             costs = np.array([e["cost"] for e in evals])
             order = np.argsort(costs)
-            elites = thetas[order[:n_elite]]
+            scored_order = np.array([i for i in order if evals[i]["scored"]])
+            if scored_order.size:
+                # No-score rollouts have a discontinuous ~108 penalty. Once
+                # a scorer appears, mixing those into the elites pulls the
+                # distribution back out of the scoring basin.
+                chosen = scored_order[:n_elite]
+                if chosen.size < n_elite:
+                    chosen = np.resize(chosen, n_elite)
+            else:
+                chosen = order[:n_elite]
+            elites = thetas[chosen]
             mean = elites.mean(axis=0)
             std = np.maximum(elites.std(axis=0), STD_FLOOR)
             if costs[order[0]] < best_eval["cost"]:
@@ -201,8 +242,8 @@ def cem_search(name: str, target_x: float, times, ctrl, t_strike,
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pop", type=int, default=40)
-    ap.add_argument("--gens", type=int, default=10)
+    ap.add_argument("--pop", type=int, default=48)
+    ap.add_argument("--gens", type=int, default=12)
     ap.add_argument("--elite", type=float, default=0.2)
     ap.add_argument("--workers", type=int, default=max(1, os.cpu_count() - 1))
     ap.add_argument("--targets", nargs="*", default=list(TARGETS))

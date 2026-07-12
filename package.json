@@ -7,14 +7,18 @@
     "start": "next start"
   },
   "dependencies": {
-    "next": "15.3.3",
+    "next": "^16.2.10",
+    "pptxgenjs": "^3.12.0",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },
   "devDependencies": {
-    "typescript": "^5.8.3",
+    "@remotion/cli": "^4.0.488",
+    "@remotion/media": "^4.0.488",
     "@types/node": "^22.15.30",
     "@types/react": "^19.1.6",
-    "@types/react-dom": "^19.1.5"
+    "@types/react-dom": "^19.1.5",
+    "remotion": "^4.0.488",
+    "typescript": "^5.8.3"
   }
 }
